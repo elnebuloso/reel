@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the binary a release ships: dist/reel-x86_64-linux, linked statically against musl so it
-# runs on any amd64 Linux whatever its glibc, with dist/reel-x86_64-linux.sha256 and the licenses of
-# all it contains, dist/reel-x86_64-linux.licenses.txt, beside it.
+# runs on any amd64 Linux whatever its glibc, with dist/reel-x86_64-linux.sha256, the licenses of all
+# it contains, dist/reel-x86_64-linux.licenses.txt, and install.sh beside it.
 # VERSION (like v1.2.3) is the version the binary reports in `--version` and in the sidecars it
 # writes; without it the binary keeps the version in Cargo.toml. Cargo.toml and Cargo.lock are
 # put back as they were when the build ends.
@@ -33,6 +33,7 @@ mkdir -p dist
 cp "target/$target/release/reel" "dist/$name"
 (cd dist && sha256sum "$name" >"$name.sha256")
 scripts/licenses.sh "$target" >"dist/$name.licenses.txt"
+cp scripts/install.sh dist/
 
 reported=$("dist/$name" --version)
 echo "built dist/$name: $reported"

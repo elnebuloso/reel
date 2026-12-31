@@ -1,59 +1,55 @@
 # How to install or update reel
 
-This is how you build reel from its source and put it in place. The same steps update an installed
-reel.
-
-## What you need
-
-- Linux.
-- `make` and a Rust toolchain with `cargo`, for example from [rustup](https://rustup.rs/). reel is
-  tested with Rust 1.99.
-- `sudo` rights if reel is to go into `/usr/local/bin`.
+This is how you install the latest release of reel. The same command updates an installed reel.
 
 reel needs no other programs to run, not even `ffmpeg`.
 
-## Install
+## Install the latest release
 
-1. Build the binary in the folder with reel's source:
-
-   ```bash
-   make build
-   ```
-
-2. Put it in place:
-
-   ```bash
-   sudo install -m 755 target/release/reel /usr/local/bin/reel
-   ```
-
-   Without `sudo`, into your own folder (it has to be in your `PATH`):
-
-   ```bash
-   install -D -m 755 target/release/reel ~/.local/bin/reel
-   ```
-
-3. Check that your shell finds it:
-
-   ```bash
-   reel --version
-   ```
-
-## Build one binary for several machines
-
-`make dist` builds a statically linked binary that runs on any Linux on amd64 (`x86_64`), whatever its
-distribution. It needs the musl target of Rust:
+You need Linux on x86_64 (amd64), whatever the distribution, and `curl`:
 
 ```bash
-rustup target add x86_64-unknown-linux-musl
-make dist
+curl -fsSL https://github.com/elnebuloso/reel/releases/latest/download/install.sh | bash
 ```
 
-The binary is then `dist/reel-x86_64-linux`, with its checksum and the licenses of all it
-contains beside it. Copy it to the other machine and put it in place there as in step 2.
+The script checks the download against its checksum and puts it in place as `/usr/local/bin/reel`. It
+asks for `sudo` only if you may not write there. Check that your shell finds reel:
+
+```bash
+reel --version
+```
+
+**Into another folder**, for example without `sudo` into your own (it has to be in your `PATH`):
+
+```bash
+curl -fsSL https://github.com/elnebuloso/reel/releases/latest/download/install.sh | REEL_INSTALL_DIR=~/.local/bin bash
+```
+
+**A certain version:**
+
+```bash
+curl -fsSL https://github.com/elnebuloso/reel/releases/latest/download/install.sh | bash -s -- v0.1.0
+```
+
+The [releases](https://github.com/elnebuloso/reel/releases) also hold the binary by itself, its checksum
+and the licenses of all it contains.
+
+## Build it yourself
+
+You need `make` and a Rust toolchain from [rustup](https://rustup.rs/), which fetches the version named in
+`rust-toolchain.toml`. In the folder with reel's source:
+
+```bash
+make build
+sudo install -m 755 target/release/reel /usr/local/bin/reel
+```
+
+`make dist` builds the binary the releases ship, linked statically so that it runs on any Linux on x86_64.
+It is then `dist/reel-x86_64-linux`.
 
 ## Update and remove
 
-To update, fetch the new source and repeat the steps. A reel that is running at that moment, for example
+To update, run the install command again. A reel that is running at that moment, for example
 from a timer, finishes with its old file; the next start takes the new one. If the new version finds more
 than the old one, `reel run` checks the films again
 ([why](check-levels.md#when-a-film-is-due-again)).

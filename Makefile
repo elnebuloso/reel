@@ -13,6 +13,7 @@ dist:  ## Build the static amd64 binary a release ships into dist/, VERSION=v1.2
 
 test:  ## Run the test suite
 	cargo test --locked
+	scripts/test-install.sh
 
 lint:  ## Check formatting and lint rules
 	cargo fmt --check

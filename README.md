@@ -49,14 +49,14 @@ decoding with ffmpeg 9.1 reports 412. Times and details are under [Speed](docs/u
 
 ## Installation
 
-reel runs on Linux. Building it takes `make` and a Rust toolchain (`cargo`):
+There is a ready-made binary for Linux on x86_64. This installs the latest release as
+`/usr/local/bin/reel`; run it again to update:
 
 ```bash
-make build
-sudo install -m 755 target/release/reel /usr/local/bin/reel
+curl -fsSL https://github.com/elnebuloso/reel/releases/latest/download/install.sh | bash
 ```
 
-More in [How to install or update reel](docs/user/install-reel.md).
+Other folders, a certain version and building it yourself: [How to install or update reel](docs/user/install-reel.md).
 
 ## Documentation
 
