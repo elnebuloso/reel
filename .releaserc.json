@@ -1,0 +1,29 @@
+{
+  "branches": ["main"],
+  "tagFormat": "v${version}",
+  "plugins": [
+    [
+      "@semantic-release/commit-analyzer",
+      {
+        "preset": "conventionalcommits",
+        "releaseRules": [{ "breaking": true, "release": "minor" }]
+      }
+    ],
+    ["@semantic-release/release-notes-generator", { "preset": "conventionalcommits" }],
+    ["@semantic-release/exec", { "prepareCmd": "make dist VERSION=${nextRelease.version}" }],
+    [
+      "@semantic-release/github",
+      {
+        "assets": [
+          "dist/reel-x86_64-linux",
+          "dist/reel-x86_64-linux.sha256",
+          "dist/reel-x86_64-linux.licenses.txt",
+          "dist/install.sh"
+        ],
+        "successCommentCondition": false,
+        "failCommentCondition": false,
+        "releasedLabels": false
+      }
+    ]
+  ]
+}

@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: rustup toolchain install # the version in rust-toolchain.toml
+      - run: make lint
+      - run: make test
+
+  # Publishes a version if a `feat` or `fix` came in since the last tag, otherwise nothing.
+  release:
+    needs: check
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    # Two quick pushes must not both try to tag the same version.
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0 # semantic-release reads every commit since the last tag
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 26
+      - run: rustup toolchain install
+      # shortcut: npx without a lockfile, so indirect packages float within their ranges; pin them in a package.json with a lockfile if a release ever breaks from it.
+      - run: npx --yes --package semantic-release@26.0.3 --package @semantic-release/exec@8.0.1 semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
