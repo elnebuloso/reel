@@ -1,0 +1,23 @@
+[package]
+name = "reel"
+version = "0.1.0"
+edition = "2024"
+description = "Check a video collection and record what is known about each file."
+license = "LGPL-2.1-or-later"
+publish = false
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+clap = { version = "4", features = ["derive"] }
+libc = "0.2"
+memmap2 = "0.9.12"
+rayon = "1.12.0"
+xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
+regex = { version = "1.13.2", default-features = false, features = ["std"] }
+yaml-rust2 = { version = "0.13.2", default-features = false }
+toml = { version = "1.2.3", default-features = false, features = ["parse", "std"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
