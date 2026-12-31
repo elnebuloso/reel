@@ -1,7 +1,19 @@
-# reel
+<p align="center">
+  <img src="logo.png" alt="" width="128">
+</p>
 
-**reel tells you whether your video collection is still healthy, before the backup takes over a
-damage.**
+<h1 align="center">reel</h1>
+
+<p align="center">
+  <strong>Tells you whether your video collection is still healthy,<br>
+  before the backup takes over a damage.</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/elnebuloso/reel/releases">Releases</a> ·
+  <a href="docs/user/index.md">Handbook</a> ·
+  <a href="docs/user/install-reel.md">Installation</a>
+</p>
 
 reel fully checks films in H.264 and HEVC with sound in AAC. Other tracks, such as AC-3 or DTS, it
 openly calls `not fully checked` instead of healthy. reel does not replace a backup: it finds the
