@@ -5,7 +5,8 @@ listed by `reel COMMAND --help`.
 
 ## Guides
 
-- [How to install or update reel](install-reel.md) – build the binary and put it in place (how-to)
+- [How to install or update reel](install-reel.md) – install the latest release, or build it
+  yourself (how-to)
 - [How to check a folder of new films](check-new-films.md) – `reel run` by hand: look at the plan, run
   it, read the result, take a change back (how-to)
 - [How to have reel check every night](check-every-night.md) – `reel run` as a systemd timer or from
