@@ -1,0 +1,9 @@
+version: 0
+skills:
+  write-documentation:
+    user:
+      path: docs/user
+      audience: >-
+        People who own a video collection, install reel, run it from cron or a systemd timer and
+        deal with its findings; at home in a shell and on Linux, without knowledge of reel's code
+      language: EN

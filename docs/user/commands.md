@@ -1,0 +1,300 @@
+# Commands
+
+What each command does, with its defaults and limits. The single options are listed by `reel --help` and
+`reel COMMAND --help`; the keys of the configuration are under [Configuration](configuration.md), the form
+of the output under [Output](output.md).
+
+| Command | Does |
+|---|---|
+| [`run`](#reel-run) | everything due, in one run: check, heal, chapters |
+| [`status`](#reel-status) | say how the collection stands, without reading a film |
+| [`review`](#reel-review) | present the waiting copies, one by one |
+| [`show`](#reel-show) | show everything about one film |
+| [`undo`](#reel-undo) | take back the last change in a film |
+| [`check`](#reel-check) | only check |
+| [`chapters`, `repair`](#reel-chapters-and-reel-repair) | only write chapters, only heal |
+
+`check`, `chapters`, `repair` and `run` also take a single film instead of a folder.
+
+## Exit codes
+
+The same for every command:
+
+| Code | Means |
+|---|---|
+| `0` | nothing new |
+| `1` | have a look: a new finding or a newly waiting copy |
+| `2` | the command failed (configuration, lock, disk, no `.reel/`, no terminal, stopped with Ctrl-C) or was called wrong |
+
+What is "new" depends on the command:
+
+- `run`, `chapters`, `repair`: a finding of this run, or a copy it created that waits for `reel review`.
+  Chapters and repairs written into the original are done and cause no `1`.
+- `check`: a finding of this run.
+- `review`: a copy that was turned down.
+- `status`, `show`: these write nothing. Here `1` means that something needs you: a damaged film, an
+  unusable sidecar or, for `status`, a waiting copy.
+- `undo` ends with `0` or `2`, also when there is no way back.
+
+Old findings cause no `1` in `run`, `chapters`, `repair`, `check` and `review`. A run with `--dry-run`
+records nothing and therefore never ends with `1`. Reaching the end of the budget is not an error.
+
+## reel run
+
+`reel run [PATH]` is the one command for cron or a systemd timer. For each film it first checks, then heals,
+then writes chapters. Without PATH it takes the collection around the current folder.
+
+| Option | Values | Default |
+|---|---|---|
+| `--check` | `off`, `changed`, `bitrot`, `structure`, `full` | everything due up to `full` |
+| `--chapters` | `off`, `in-place`, `copy` | `in-place` |
+| `--repair` | `off`, `in-place`, `copy` | `copy` |
+| `--budget` | a duration such as `2h` | no limit |
+| `--jobs` | number of films per disk | one per core |
+| `--priority` | `low`, `normal` | `low` |
+| `--ext` | an extension, repeatable | `mp4` |
+| `--dry-run` | show the plan only, write nothing | |
+| `--yes` | do not ask, not even in the first run | |
+| `--json` | print the report as JSON to stdout, everything else to stderr | |
+
+The first seven have a key of the same name in [`.reel/config.toml`](configuration.md); the option wins.
+
+**Chapters:** A film with a finding gets none. If it was healed in the original, it gets them in the same
+run; if its repair waits as a copy, only after `reel review`.
+
+**Priority:** With `low` a run lets others go first: processor at `nice` 19, disk at the lowest step of best
+effort (like `ionice -c2 -n7`). It still uses an idle machine fully. On systems without I/O priority only
+`nice` applies. Commands called by hand, such as `check`, run at normal priority.
+
+**Copies:** The run measures new copies right away (`structure`), so that `review` offers them. A later run or
+`check` never checks a waiting copy deeper than `structure`, and not again as long as it does not change.
+
+**Old originals:** `run` deletes originals in `.reel/originals/` that have waited longer than
+`keep-originals`, and says so. Their way back in `undo` goes with them, and every older one that led only
+through them.
+
+**First line:** It names every setting and where it comes from (`option`, `config`, `default`), what changes
+the originals, the way back `reel undo FILE`, the estimate and the end of the budget.
+
+**First run:** If there is no `.reel/` yet, the run shows the plan and asks `[y/N]`. Without a terminal and
+without `--yes` it writes nothing and says how to begin.
+
+**Lock:** `.reel/lock` keeps a second run out. If a run ended without cleaning up, the next one takes over its
+lock and says so.
+
+**Stopping:** Ctrl-C and SIGTERM end the run within seconds, even in the middle of a long check. The film it was
+working on gets no entry, and the next run checks it again.
+
+**Report:** Every run stores its report as JSON in `.reel/reports/`.
+
+## reel check
+
+`reel check --level LEVEL PATH` knows four levels; each finds what the one before it finds, and more:
+
+| Level | Reads | Finds |
+|---|---|---|
+| `changed` | size and mtime | changed and new films; measures nothing |
+| `bitrot` | the whole file, as fast as the disk | bit rot: content that differs from the checksum although size and mtime stayed the same |
+| `structure` (default) | container, NAL structure, parameter sets, headers of every slice and every audio frame | damaged wrapping, broken headers |
+| `full` | every slice and every frame down to the last syntax element | most bit errors in picture and sound |
+
+### What is not checked
+
+`structure` and `full` read only tracks in H.264, HEVC and AAC; what `full` finds there compared with ffmpeg
+is under [Speed](speed.md#damage-found). Tracks in other codecs (such as MPEG-2, MPEG-4 Part 2, AC-3, E-AC-3,
+DTS, MP3) are covered only by the check of their container and by the checksum over the whole file. AVI and
+WMV reel cannot read at all; there only the checksum remains.
+
+A film with such a track or in such a container is listed in the summary under `⚠ not fully checked`, in later
+runs too, and not under `checked` or `unchanged`. Only a `bitrot` comparison, which covers the whole file, also
+counts it under `checked (bitrot)`. The sidecar names the tracks or the container under `health.unchecked`. It
+is not a finding and never causes a `1`; more under
+[About the check levels](check-levels.md#what-the-levels-do-not-check).
+
+### Checksum
+
+`structure` and `full` take a checksum of the content (xxh3, 128 bits) in the same pass and store it in the
+sidecar under `film.checksum`. After that, `bitrot` needs only one read without decoding for this film. A film
+without a checksum gets one in the next run from the level `bitrot` up.
+
+### What is due
+
+A check covers what is due up to the level asked for. Each level includes the ones before it, so `structure`
+also covers the `bitrot` comparisons that are due. Due are:
+
+- a film never checked or changed since,
+- a film never checked at one of the levels,
+- a film whose last check at a level is older than `[intervals]`.
+
+If several levels are due, the deepest one applies. Everything else costs only a `stat` and reading the sidecar
+(10,000 unchanged films in 1.5 s). The order is: never checked, then changed, then those whose last check is
+longest ago.
+
+If a check that is due again is shallower than the last one (`structure` on a film checked with `full`) and
+finds nothing, the deeper entry stays, and only a line in `history` is added. Why these defaults:
+[About the check levels](check-levels.md).
+
+### Budget
+
+`--budget DURATION` (`2h`, `90m`, `1h30m`; otherwise `budget` from the configuration) ends a run at a clean
+point:
+
+- reel starts no further film once the budget is used up or the estimate for the next one no longer fits. The
+  estimate is the film's size times the pace of the checks measured so far at its level.
+- Films running at the same time share what is left: a new one starts only if it fits in together with the
+  estimate for those still running.
+- If a check is still running when the budget ends, reel stops it. The film gets no entry and is due again in
+  the next run.
+- The first film of a run always starts and is not stopped, so that even a film that takes longer than the
+  whole budget gets through once.
+
+The next run goes on where this one ended. `--dry-run` ignores the budget.
+
+```
+· budget 2 h 0 min (config) · 1000 films due
+✓ Films/a.mp4  healthy (full check)
+…
+· budget 2 h 0 min (config) reached · 716 films still due – the next run goes on
+✓ Checked 4180 films (full) in 1 h 58 min
+
+  ✓ checked (full)                    284
+  · still due – the next run goes on  716
+  · unchanged                        3180
+
+Next: reel check --level full /srv/films  (716 films still due)
+```
+
+## reel status
+
+`reel status [PATH]` says how the collection stands, from the sidecars and one `stat` per film, without reading
+a film (10,000 films in about half a second). Without PATH it takes the collection the current folder is in,
+found by its `.reel/`.
+
+```
+✗ Films/b.mp4  [h264] Invalid NAL unit size (2147483647 > 3061).
+· 1 old original in .reel/originals/ · 1.35 GB · the first expires 2027-01-22 (keep-originals 30d), then reel run deletes it
+· 812 films (1.10 TB) still need a full check · about 30 h 10 min, 16 runs at budget 2 h 0 min (config)
+✓ Read the sidecars of 4180 films in 0.4 s
+
+  ✗ damaged                                          1
+  ! waiting copies                                   3
+  ⚠ not fully checked                              385
+  · without chapters                                14
+  · full check due                                 812
+  · no checksum yet (taken by the next check)       812
+  · old originals                                    1
+  ✓ healthy                                       3794
+
+Next: reel show /srv/films/Films/b.mp4  (1 film needs you)
+```
+
+From top to bottom:
+
+- The damaged films with their first finding, the newest first. Ten are listed and the rest counted; `-v` lists
+  all.
+- Space and expiry of the old originals in `.reel/originals/`.
+- How long the `full` check still takes, and how many runs at the `budget` of the configuration, estimated from
+  the `full` checks measured so far (`health.seconds`).
+- The summary with at most one next step.
+
+What the lines of the summary mean:
+
+- **`healthy`** holds only what is completely checked.
+- **`⚠ not fully checked`** counts films without a finding that have a picture or sound track or a container
+  reel cannot check; `-v` names each one with what is missing.
+- **`full check due`** counts films already checked that were never checked with `full` or whose last `full`
+  check is older than `[intervals]`. `reel check` follows the same rule. Changed films and films never checked
+  have lines of their own.
+- **`! checked by an older reel`** counts films last checked by a version of reel that found less. You do not
+  have to do anything: the next `reel run` checks them again by itself, with a `budget` spread over several
+  runs. If such a check had a finding, the film still counts as `damaged`, with the note
+  `checked by an older reel` and exit code `1`, until it is checked again. If the film has changed since, it is
+  listed under `changed since the check`.
+
+  To do it at once, use `reel check --level full`. Without `--level full`, `reel check` goes only as far as
+  `structure`, even if the old check was `full`; the film is then listed under `full check due`.
+
+`--json` prints the same overview as one JSON object:
+
+| Key | Content |
+|---|---|
+| `headline`, `next` | the first line of the summary and the next step |
+| `rows` | every line, also those with `0`, each with `mark`, `label`, `count` |
+| `findings` | every film that needs you, with `film`, `mark`, `finding`, `at` |
+| `full_check` | `films`, `bytes`, `seconds`, `runs` |
+| `old_originals` | `count`, `bytes`, `first_expires` |
+
+## reel show
+
+`reel show FILE` shows everything about one film. It writes nothing, not even a sidecar.
+
+At the top is the state from the sidecar, with level and time of the check:
+
+| State | Means |
+|---|---|
+| `✓ healthy` | checked, no finding |
+| `⚠ not fully checked` | no finding, but tracks or a container reel cannot check |
+| `✗ damaged` | every message, and whether `reel repair` knows a remedy for it |
+| `! checked by an older reel` | no finding, but checked by an older version of reel |
+| `! not checked` | the sidecar is missing, broken or belongs to another file; the next step is `reel check` for the film's folder |
+
+Below that: duration, picture, size, tracks, chapters and the age of the checksum; what reel changed in the film
+(`chapters`, `repair`); the ways back, oldest first, the last one being that of the next `reel undo FILE`; and
+the last five lines of `history`.
+
+After that `reel show FILE` checks the film as `check --level full` does and lists every message under its
+track, with the presentation time of the sample it came from. `--no-check` leaves this out and does not read
+the film.
+
+- What the container says about itself (`[mpegts] Packet corrupt …`, `[matroska,webm] …`, `partial file`,
+  `timescale not set`) belongs to no sample. It is listed first, under `container`, with `?` as its time.
+- A message about a cover picture is listed under its track, also with `?`.
+- The time counts from the start of the film: in MP4 before any edit list (up to a few frames later than in
+  ffmpeg), in a transport stream from the earliest first PTS. There, the sample is the whole PES packet.
+
+## reel review
+
+`reel review [PATH]` presents the waiting copies from `.repair/` and `.chapters/` one after the other, for each
+film first the repaired one, then the one with chapters, and asks `Replace the film with the repaired copy?
+[y/N]`. Only `y` replaces; Enter leaves the copy waiting. Without PATH it takes the collection around the
+current folder.
+
+**An accepted copy replaces the film for good.** reel keeps no old original here, and `reel undo` does not bring
+it back.
+
+- Only a copy that `reel check` has measured without a finding, and that is the same film (codec, picture size,
+  tracks, duration), is offered.
+- If a film has two copies and you accept one, the other is out of date. reel removes it and names
+  `reel chapters` or `reel repair` as the next step, which write it anew.
+- Without a terminal `review` stops. `--all` accepts all checked copies without asking and also runs from cron.
+- The sidecar of the copy becomes that of the film. The film's `history` goes on in it, with a line
+  `did: review` and `took: repair` or `took: chapters`.
+
+## reel undo
+
+`reel undo FILE` takes back the last change reel made in this film; called again, the one before it. What the
+way back is made of is under [Changes in the original](changes-in-the-original.md).
+
+- `--dry-run` says what would happen and writes nothing.
+- `--forget` gives up every way back of this film instead and deletes its old originals in `.reel/originals/`.
+
+## reel chapters and reel repair
+
+`reel chapters PATH` gives every film without chapters a mark every five minutes, in the film itself or, with
+`--copy`, in a copy. `reel repair PATH` heals films whose finding reel knows a remedy for, as a copy or, with
+`--in-place`, in the film's place. How both work in the original and what is checked along the way:
+[Changes in the original](changes-in-the-original.md).
+
+`repair` can only repack MP4 so far. A film in Matroska or in a transport stream is reported as a finding and
+left alone.
+
+Both touch only films whose sidecar says what they are now. A film that was never checked, or has changed since
+its check, is named with a yellow `!` and the command that checks it. The summary counts it under
+`to check first`, and the next step is `reel check`:
+
+```
+! a.mp4  changed since its last check · first: reel check /srv/films/a.mp4
+```
+
+Films reel cannot check completely count under `⚠ not fully checked` here and in `reel review`, too. AVI and WMV
+files stay unchanged.
