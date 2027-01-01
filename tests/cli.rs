@@ -1718,6 +1718,7 @@ fn browser_serves_the_collection_as_status_tells_it_and_writes_nothing() {
     let status = status.trim_end().strip_suffix('}').unwrap();
     assert!(collection.contains(status), "{collection}");
     for part in [
+        concat!(r#""version":""#, env!("CARGO_PKG_VERSION"), r#"","#),
         r#""running_since":null,"runs":["{\"head"],"#,
         r#"{"name":"Film/a.mp4","mark":"healthy","state":"healthy","last":"2"#,
         r#"{"name":"Film/b.mp4","mark":"broken","state":"damaged","last":"2"#,

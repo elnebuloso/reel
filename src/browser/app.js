@@ -508,6 +508,7 @@ function show(fresh = false) {
   $("nothing").hidden = some;
   $("overview").hidden = !some || chosen.view !== "overview";
   $("files").hidden = !some || chosen.view !== "files";
+  $("version").textContent = collection.version;
   $("path").textContent = collection.path;
   document.title = `${collection.path.split("/").pop() || "/"} – reel`;
   if (!some) {

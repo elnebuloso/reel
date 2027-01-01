@@ -66,6 +66,7 @@ header {
   border-radius: 4px 26px 26px 4px;
 }
 .name { font-size: 1.375rem; font-weight: 600; color: var(--strong); }
+.name small { font-size: 0.875rem; font-weight: 400; color: var(--quiet); }
 .path { min-width: 0; color: var(--quiet); overflow-wrap: anywhere; }
 nav { display: flex; flex: none; gap: 4px; }
 nav button { min-height: 2.25rem; padding: 0 1.25rem; border: 0; background: var(--raised); font-weight: 600; }
