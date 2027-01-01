@@ -15,6 +15,13 @@
   <a href="docs/user/install-reel.md">Installation</a>
 </p>
 
+<p align="center">
+  <img src="docs/images/browser-overview.png" width="900"
+       alt="reel browser: a ring shows that 547 of 583 video files are healthy and 3 are damaged, beside it the files that need attention, the age of the last checks and the nightly runs">
+</p>
+
+<p align="center"><sub><code>reel browser</code> with a demo collection</sub></p>
+
 reel fully checks video files in H.264 and HEVC with sound in AAC. Other tracks, such as AC-3 or DTS, it
 openly calls `not fully checked` instead of healthy. reel does not replace a backup: it finds the
 damage, and the intact video file comes back from your backup. It can only mend the wrapping of a video file,

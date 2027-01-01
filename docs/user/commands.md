@@ -259,6 +259,8 @@ The page has two views:
   more than one, file type. Each filter says how many files it would show. A click on a file opens what
   [its sidecar](sidecar.md) holds. View, filters and file are in the address, so you can bookmark them.
 
+![The list of video files, with filters on the left and the details of a damaged file on the right](../images/browser-files.png)
+
 The page renews itself every 60 seconds, every 10 during a run, and only while its tab is visible. It recognises
 a run only on the machine that serves the page, not one that checks the same collection from another machine.
 
