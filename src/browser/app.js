@@ -290,7 +290,7 @@ function tellNext() {
       show: "look at the newest finding",
       repair: "repair what reel knows a remedy for",
       review: "look at the waiting copies",
-      run: "check what is new or has changed. A run also writes chapters into files without them, unless they are switched off",
+      run: `check what is new or has changed${text.includes(" --budget 2h ") ? ", two hours at a time; without --budget until all is done" : ""}. A run also writes chapters into files without them, unless they are switched off`,
       check: "check what is new or has changed",
       chapters: "write chapters where there are none",
     }[text.split(" ")[1]] ?? "run this in a terminal"}`;

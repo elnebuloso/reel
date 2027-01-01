@@ -448,8 +448,11 @@ pub fn standing(
         let films = counted(to_check, "video file", "video files");
         // A run that is told to check nothing would leave them as they are.
         let command = match config.check.value {
-            Some(_) => "run",
             None => "check --level full",
+            // Named, because nobody thinks of it before the first run takes days; the option
+            // would go before a budget of the collection's own.
+            Some(_) if config.budget.value.is_none() => "run --budget 2h",
+            Some(_) => "run",
         };
         Some(format!("reel {command} {shown}  ({films} to check)"))
     } else if tally.without_chapters > 0 {

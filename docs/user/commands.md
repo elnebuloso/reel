@@ -197,8 +197,9 @@ From top to bottom:
 - Space and expiry of the old originals in `.reel/originals/`.
 - How long the `full` check still takes, and how many runs at the `budget` of the configuration, estimated from
   the `full` checks measured so far (`health.seconds`).
-- The summary with at most one next step. For new or changed video files it is `reel run`, or `reel check` if the
-  configuration has `check = "off"`.
+- The summary with at most one next step. For new or changed video files it is `reel run --budget 2h`:
+  the run ends after two hours and the next one goes on, without the option it ends when all is done. If the
+  configuration has a `budget` of its own, the option is left out; with `check = "off"` it is `reel check`.
 
 What the lines of the summary mean:
 
