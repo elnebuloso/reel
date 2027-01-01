@@ -282,22 +282,18 @@ function tellRuns() {
 }
 
 function tellNext() {
-  const all = collection.files.length;
   let why = "";
   let text = "";
-  if (row("not checked") === all) {
-    why = "Next step: check every video file for the first time";
-    text = `reel run ${quoted(collection.path)}`;
-  } else if (collection.next) {
+  if (collection.next) {
     text = collection.next.replace(/  \([^()]*\)$/, "");
-    const verb = text.split(" ")[1];
     why = `Next step: ${{
       show: "look at the newest finding",
       repair: "repair what reel knows a remedy for",
       review: "look at the waiting copies",
+      run: "check what is new or has changed. A run also writes chapters into files without them, unless they are switched off",
       check: "check what is new or has changed",
       chapters: "write chapters where there are none",
-    }[verb] ?? "run this in a terminal"}`;
+    }[text.split(" ")[1]] ?? "run this in a terminal"}`;
   }
   $("next").replaceChildren(...(text ? [el("p", { class: "why" }, why), command(text)] : ["Nothing to do right now."]));
 

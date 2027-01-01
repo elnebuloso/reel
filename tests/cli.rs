@@ -1796,7 +1796,7 @@ fn status_counts_films_checked_by_an_older_reel_apart_from_those_never_checked()
             "  · without chapters          1",
             "  ✓ healthy                   1",
             "",
-            "Next: reel check --level full .  (3 video files to check)",
+            "Next: reel run .  (3 video files to check)",
         ]
     );
     let json = stdout(&json);
@@ -1806,6 +1806,13 @@ fn status_counts_films_checked_by_an_older_reel_apart_from_those_never_checked()
             r#"{"mark":"waiting","label":"not checked","count":1},"#
         )),
         "{json}"
+    );
+
+    // a run that checks nothing would leave them as they are
+    set_config(&folder, "check = \"off\"\n");
+    assert!(
+        said(&status_in(&folder, &["."]))
+            .contains(&"Next: reel check --level full .  (3 video files to check)".to_string())
     );
 }
 
@@ -1828,7 +1835,7 @@ fn a_finding_of_an_older_reel_keeps_the_film_damaged_until_it_is_checked_again()
     assert!(lines.contains(&"  ✗ damaged  1".to_string()), "{lines:?}");
     assert_eq!(
         lines.last().unwrap(),
-        "Next: reel check --level full .  (1 video file to check)"
+        "Next: reel run .  (1 video file to check)"
     );
     assert_eq!(
         said(&changed),
@@ -2894,7 +2901,7 @@ fn a_next_step_repeats_the_typed_extensions_and_leaves_those_of_the_config_out()
         &ext,
         format!("Next: reel check {typed}  ("),
     );
-    expect(&["status"], &ext, format!("Next: reel check {typed}  ("));
+    expect(&["status"], &ext, format!("Next: reel run {typed}  ("));
     expect(
         &["run", "--dry-run"],
         &ext,
@@ -2902,7 +2909,7 @@ fn a_next_step_repeats_the_typed_extensions_and_leaves_those_of_the_config_out()
     );
 
     set_config(&folder, "ext = [\"mkv\", \"ts\"]\n");
-    expect(&["status"], &[], format!("Next: reel check {path}  ("));
+    expect(&["status"], &[], format!("Next: reel run {path}  ("));
     told(&["check"], &[]);
     expect(&["status"], &ext, format!("Next: reel chapters {typed}  ("));
     expect(&["status"], &[], format!("Next: reel chapters {path}  ("));

@@ -446,9 +446,12 @@ pub fn standing(
         Some(format!("reel review {shown}  ({copies})"))
     } else if to_check > 0 {
         let films = counted(to_check, "video file", "video files");
-        // A shallower check would take the place of a full one.
-        let level = if outdated > 0 { "--level full " } else { "" };
-        Some(format!("reel check {level}{shown}  ({films} to check)"))
+        // A run that is told to check nothing would leave them as they are.
+        let command = match config.check.value {
+            Some(_) => "run",
+            None => "check --level full",
+        };
+        Some(format!("reel {command} {shown}  ({films} to check)"))
     } else if tally.without_chapters > 0 {
         let films = counted(tally.without_chapters, "video file", "video files");
         Some(format!("reel chapters {shown}  ({films} without chapters)"))

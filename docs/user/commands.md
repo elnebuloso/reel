@@ -197,7 +197,8 @@ From top to bottom:
 - Space and expiry of the old originals in `.reel/originals/`.
 - How long the `full` check still takes, and how many runs at the `budget` of the configuration, estimated from
   the `full` checks measured so far (`health.seconds`).
-- The summary with at most one next step.
+- The summary with at most one next step. For new or changed video files it is `reel run`, or `reel check` if the
+  configuration has `check = "off"`.
 
 What the lines of the summary mean:
 
