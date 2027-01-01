@@ -14,7 +14,7 @@ use crate::check::{Leads, checked_at};
 use crate::cli;
 use crate::cli::CheckLevel;
 use crate::collection::{self, find_videos};
-use crate::config::{self, Intervals, Setting};
+use crate::config::{self, Config, Intervals, Setting};
 use crate::output::{Exit, Level, Mark, Output, Summary, counted, json_text, span};
 use crate::show::{self, Condition, OUTDATED};
 use crate::sidecar::{self, FACTS, HEALTH, Looked, Trouble};
@@ -30,6 +30,29 @@ const LISTED: usize = 10;
 const BITROT: usize = 0;
 const STRUCTURE: usize = 1;
 const FULL: usize = 2;
+
+/// The rows of the summary a film can be counted in by its state; each film is in exactly one.
+type State = (Mark, &'static str);
+const DAMAGED: State = (Mark::Broken, "damaged");
+const UNUSABLE: State = (Mark::Waiting, "sidecar unusable");
+const CHANGED: State = (Mark::Waiting, "changed since the check");
+const BY_OLDER: State = (Mark::Waiting, OUTDATED);
+const NOT_CHECKED: State = (Mark::Waiting, "not checked");
+const PARTLY: State = (Mark::Unchecked, "not fully checked");
+const HEALTHY: State = (Mark::Healthy, "healthy");
+
+/// One film as the collection's standing holds it.
+#[derive(Debug)]
+#[allow(dead_code)] // read by `reel browser`
+pub struct Film {
+    pub path: PathBuf,
+    pub state: State,
+    /// When the file lying there was last checked, at any level that reads it.
+    pub last: Option<String>,
+    pub size: u64,
+    /// Whether a repaired or chapter copy waits for `reel review`.
+    pub copy: bool,
+}
 
 /// A film that needs a person: what was found, and when, so the newest comes first.
 struct Finding {
@@ -72,7 +95,14 @@ struct Tally {
 }
 
 impl Tally {
-    fn add(&mut self, video: &Path, looked: &Looked, intervals: &Intervals, now: DateTime<Utc>) {
+    /// Counts a film and says which state it was counted in.
+    fn add(
+        &mut self,
+        video: &Path,
+        looked: &Looked,
+        intervals: &Intervals,
+        now: DateTime<Utc>,
+    ) -> State {
         self.films += 1;
         let (data, facts) = match looked {
             Looked::Found { data, facts } => (data, facts),
@@ -82,7 +112,7 @@ impl Tally {
             } => {
                 self.not_checked += 1;
                 self.still_full(fs::metadata(video).map_or(0, |meta| meta.len()));
-                return;
+                return NOT_CHECKED;
             }
             Looked::Empty { why, .. } => {
                 self.unusable += 1;
@@ -94,25 +124,27 @@ impl Tally {
                     health: None,
                     outdated: false,
                 });
-                return;
+                return UNUSABLE;
             }
         };
         let health = data.get(HEALTH);
         let condition = show::condition(data, facts);
-        match condition {
+        let state = match condition {
             Condition::NotChecked(why) => {
-                if why.ends_with("describes a different file") {
+                let state = if why.ends_with("describes a different file") {
                     self.changed += 1;
+                    CHANGED
                 } else {
                     self.not_checked += 1;
-                }
+                    NOT_CHECKED
+                };
                 self.still_full(facts.size);
-                return;
+                return state;
             }
             Condition::Outdated => {
                 self.outdated += 1;
                 self.still_full(facts.size);
-                return;
+                return BY_OLDER;
             }
             Condition::Damaged {
                 first,
@@ -142,14 +174,21 @@ impl Tally {
                 });
                 if outdated {
                     self.still_full(facts.size);
-                    return;
+                    return DAMAGED;
                 }
+                DAMAGED
             }
             Condition::Healthy | Condition::Partly(_) => {
-                match condition {
-                    Condition::Partly(tracks) => self.partly.push((video.to_path_buf(), tracks)),
-                    _ => self.healthy += 1,
-                }
+                let state = match condition {
+                    Condition::Partly(tracks) => {
+                        self.partly.push((video.to_path_buf(), tracks));
+                        PARTLY
+                    }
+                    _ => {
+                        self.healthy += 1;
+                        HEALTHY
+                    }
+                };
                 let chapters = data.get(FACTS).and_then(|entry| entry.get("chapters"));
                 if sidecar::is_current(data, facts, FACTS, mp4::VERSION)
                     && chapters == Some(&Value::Int(0))
@@ -163,8 +202,9 @@ impl Tally {
                     }
                     Some(_) => {}
                 }
+                state
             }
-        }
+        };
         let last = |level| due::last_checked(data, level);
         if due::due(last(CheckLevel::Structure), intervals.structure.value, now) {
             self.due[STRUCTURE] += 1;
@@ -181,6 +221,7 @@ impl Tally {
             self.timed_bytes += facts.size;
             self.timed_seconds += seconds;
         }
+        state
     }
 
     fn still_full(&mut self, bytes: u64) {
@@ -302,24 +343,37 @@ fn full_line(tally: &Tally, budget: &Setting<Option<Duration>>) -> (String, Opti
     (text, Some(runs))
 }
 
-pub fn run(args: &cli::Status, output: &Output) -> Exit {
-    let path = match &args.path {
-        Some(path) => path.clone(),
+/// How a collection stands, for `reel status` and `reel browser` alike.
+pub struct Standing {
+    tally: Tally,
+    summary: Summary,
+    originals: Originals,
+    #[allow(dead_code)] // read by `reel browser`
+    pub films: Vec<Film>,
+}
+
+/// The path typed, or else the root of the collection around the current folder.
+pub fn place(path: Option<&Path>) -> Result<PathBuf, String> {
+    match path {
+        Some(path) => Ok(path.to_path_buf()),
         None => match config::find_root(Path::new(".")) {
-            Ok(Some(root)) => root,
-            Ok(None) => return stop(output, NO_ROOT),
-            Err(error) => return stop(output, &format!(".: {error}")),
+            Ok(Some(root)) => Ok(root),
+            Ok(None) => Err(NO_ROOT.into()),
+            Err(error) => Err(format!(".: {error}")),
         },
-    };
-    let config = match config::for_path(&path) {
-        Ok(config) => config,
-        Err(why) => return stop(output, &why),
-    };
-    let now = Utc::now();
-    let wanted = config.wanted(&args.extensions);
+    }
+}
+
+pub fn standing(
+    path: &Path,
+    extensions: &cli::Extensions,
+    config: &Config,
+    now: DateTime<Utc>,
+) -> Standing {
+    let wanted = config.wanted(extensions);
     let mut tally = Tally::default();
     // Reading the sidecars is most of the time and each stands alone: one per core.
-    let looked: Vec<_> = find_videos(&path, &wanted)
+    let looked: Vec<_> = find_videos(path, &wanted)
         .into_par_iter()
         .map(|video| {
             let waiting = |folder| copies::copy_path(&video, folder).is_file();
@@ -328,13 +382,31 @@ pub fn run(args: &cli::Status, output: &Output) -> Exit {
             (video, looked, copies)
         })
         .collect();
+    let mut films = Vec::with_capacity(looked.len());
     for (video, looked, (chapter_copy, repair_copy)) in looked {
-        tally.add(&video, &looked, &config.intervals, now);
+        let state = tally.add(&video, &looked, &config.intervals, now);
         tally.chapter_copies += usize::from(chapter_copy);
         tally.repair_copies += usize::from(repair_copy);
+        let (last, size) = match &looked {
+            // What was checked before the film changed says nothing about the one lying there.
+            Looked::Found { data, facts } => (
+                (state != CHANGED)
+                    .then(|| due::last_checked(data, CheckLevel::Bitrot).map(String::from))
+                    .flatten(),
+                facts.size,
+            ),
+            Looked::Empty { .. } => (None, fs::metadata(&video).map_or(0, |meta| meta.len())),
+        };
+        films.push(Film {
+            path: video,
+            state,
+            last,
+            size,
+            copy: chapter_copy || repair_copy,
+        });
     }
     let keep = config.keep_originals.value;
-    let originals = match config::find_root(&path) {
+    let originals = match config::find_root(path) {
         Ok(Some(root)) => old_originals(&root.join(config::FOLDER).join(repair::ORIGINALS), keep),
         _ => Originals::default(),
     };
@@ -346,7 +418,7 @@ pub fn run(args: &cli::Status, output: &Output) -> Exit {
     for finding in tally.findings.iter().filter(|finding| !finding.outdated) {
         leads.note(&finding.film, finding.health.as_ref());
     }
-    let shown = args.extensions.before(&path);
+    let shown = extensions.before(path);
     let attention = tally.damaged + tally.unusable;
     let old_findings = tally.findings.iter().filter(|f| f.outdated).count();
     let outdated = tally.outdated + old_findings;
@@ -369,31 +441,24 @@ pub fn run(args: &cli::Status, output: &Output) -> Exit {
     } else {
         None
     };
+    let row = |(mark, label): State, count| (mark, label.to_string(), count);
     let summary = Summary {
         headline: format!(
             "Read the sidecars of {}",
             counted(tally.films, "film", "films")
         ),
         rows: vec![
-            (Mark::Broken, "damaged".into(), tally.damaged),
-            (Mark::Waiting, "sidecar unusable".into(), tally.unusable),
+            row(DAMAGED, tally.damaged),
+            row(UNUSABLE, tally.unusable),
             (
                 Mark::Waiting,
                 "waiting copies".into(),
                 tally.chapter_copies + tally.repair_copies,
             ),
-            (
-                Mark::Waiting,
-                "changed since the check".into(),
-                tally.changed,
-            ),
-            (Mark::Waiting, OUTDATED.into(), tally.outdated),
-            (Mark::Waiting, "not checked".into(), tally.not_checked),
-            (
-                Mark::Unchecked,
-                "not fully checked".into(),
-                tally.partly.len(),
-            ),
+            row(CHANGED, tally.changed),
+            row(BY_OLDER, tally.outdated),
+            row(NOT_CHECKED, tally.not_checked),
+            row(PARTLY, tally.partly.len()),
             (
                 Mark::Skipped,
                 "without chapters".into(),
@@ -412,19 +477,43 @@ pub fn run(args: &cli::Status, output: &Output) -> Exit {
                 tally.unsummed,
             ),
             (Mark::Skipped, "old originals".into(), originals.count),
-            (Mark::Healthy, "healthy".into(), tally.healthy),
+            row(HEALTHY, tally.healthy),
         ],
         next,
     };
+    Standing {
+        tally,
+        summary,
+        originals,
+        films,
+    }
+}
+
+pub fn run(args: &cli::Status, output: &Output) -> Exit {
+    let path = match place(args.path.as_deref()) {
+        Ok(path) => path,
+        Err(why) => return stop(output, &why),
+    };
+    let config = match config::for_path(&path) {
+        Ok(config) => config,
+        Err(why) => return stop(output, &why),
+    };
+    let now = Utc::now();
+    let standing = standing(&path, &args.extensions, &config, now);
+    let Standing {
+        tally,
+        summary,
+        originals,
+        ..
+    } = &standing;
     // Status records nothing, so nothing is new: 1 says a person has something to look at.
     let exit = Exit::news(
-        attention + tally.repair_copies + tally.chapter_copies,
+        tally.damaged + tally.unusable + tally.repair_copies + tally.chapter_copies,
         false,
     );
-    let (full, runs) = full_line(&tally, &config.budget);
     if args.json {
         // Straight to stdout: the time in front of each line of a log would break the JSON.
-        println!("{}", json(&summary, &tally, runs, &originals));
+        println!("{}", standing.json(&config, &[]));
         return exit;
     }
     let listed = if output.shows(Level::Debug) {
@@ -454,57 +543,70 @@ pub fn run(args: &cli::Status, output: &Output) -> Exit {
         output.log(
             Level::Info,
             Mark::Skipped,
-            &originals_line(&originals, keep, now, &Local),
+            &originals_line(originals, config.keep_originals.value, now, &Local),
         );
     }
     if tally.full_films > 0 {
+        let (full, _) = full_line(tally, &config.budget);
         output.log(Level::Info, Mark::Skipped, &full);
     }
-    output.summary(&summary, false);
+    output.summary(summary, false);
     exit
 }
 
-fn json(summary: &Summary, tally: &Tally, runs: Option<u64>, originals: &Originals) -> String {
-    let null = |value: Option<String>| value.unwrap_or_else(|| "null".into());
-    let findings: Vec<_> = tally
-        .findings
-        .iter()
-        .map(|finding| {
-            let at = (!finding.at.is_empty()).then(|| json_text(&finding.at));
-            format!(
-                r#"{{"film":{},"mark":"{}","finding":{},"at":{}}}"#,
-                json_text(&finding.film.display().to_string()),
-                finding.mark.name(),
-                json_text(&finding.text),
-                null(at)
-            )
-        })
-        .collect();
-    let full = format!(
-        r#"{{"films":{},"bytes":{},"seconds":{},"runs":{}}}"#,
-        tally.full_films,
-        tally.full_bytes,
-        null(
-            tally
-                .full_seconds()
-                .map(|seconds| format!("{}", seconds.round()))
-        ),
-        null(runs.map(|runs| runs.to_string()))
-    );
-    let expires = originals
-        .first_expires
-        .map(|moment| json_text(&sidecar::as_timestamp(moment)));
-    let kept = format!(
-        r#"{{"count":{},"bytes":{},"first_expires":{}}}"#,
-        originals.count,
-        originals.bytes,
-        null(expires)
-    );
-    summary.json(&[
-        ("findings", format!("[{}]", findings.join(","))),
-        ("full_check", full),
-        ("old_originals", kept),
-    ])
+impl Standing {
+    /// The standing as one JSON object, with `extra` fields behind it.
+    pub fn json(&self, config: &Config, extra: &[(&str, String)]) -> String {
+        let Standing {
+            tally,
+            summary,
+            originals,
+            ..
+        } = self;
+        let (_, runs) = full_line(tally, &config.budget);
+        let null = |value: Option<String>| value.unwrap_or_else(|| "null".into());
+        let findings: Vec<_> = tally
+            .findings
+            .iter()
+            .map(|finding| {
+                let at = (!finding.at.is_empty()).then(|| json_text(&finding.at));
+                format!(
+                    r#"{{"film":{},"mark":"{}","finding":{},"at":{}}}"#,
+                    json_text(&finding.film.display().to_string()),
+                    finding.mark.name(),
+                    json_text(&finding.text),
+                    null(at)
+                )
+            })
+            .collect();
+        let full = format!(
+            r#"{{"films":{},"bytes":{},"seconds":{},"runs":{}}}"#,
+            tally.full_films,
+            tally.full_bytes,
+            null(
+                tally
+                    .full_seconds()
+                    .map(|seconds| format!("{}", seconds.round()))
+            ),
+            null(runs.map(|runs| runs.to_string()))
+        );
+        let expires = originals
+            .first_expires
+            .map(|moment| json_text(&sidecar::as_timestamp(moment)));
+        let kept = format!(
+            r#"{{"count":{},"bytes":{},"first_expires":{}}}"#,
+            originals.count,
+            originals.bytes,
+            null(expires)
+        );
+        let mut fields = vec![
+            ("findings", format!("[{}]", findings.join(","))),
+            ("full_check", full),
+            ("old_originals", kept),
+        ];
+        fields.extend_from_slice(extra);
+        summary.json(&fields)
+    }
 }
 
 fn stop(output: &Output, why: &str) -> Exit {
@@ -627,6 +729,51 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn every_film_is_in_the_row_its_state_names() {
+        let folder = scratch("status_films");
+        let put = |name: &str, health: &str| {
+            let film = folder.join(name);
+            fs::write(&film, "12345").unwrap();
+            let facts = sidecar::video_facts(&film).unwrap();
+            let text = format!(
+                "reel: 1\nfilm:\n  size: {}\n  mtime: '{}'\n{health}",
+                facts.size, facts.mtime
+            );
+            fs::write(sidecar::path_for(&film), text).unwrap();
+        };
+        let at = "2026-12-20T00:00:00Z";
+        put("a.mp4", &health("full", at, ""));
+        put("b.mp4", &health("full", at, "  error: bent\n"));
+        put("c.mp4", &health("full", at, ""));
+        fs::write(folder.join("c.mp4"), "changed").unwrap();
+        put("d.mp4", "");
+
+        let extensions = cli::Extensions { wanted: None };
+        let standing = standing(&folder, &extensions, &Config::default(), now());
+
+        let films: Vec<_> = standing
+            .films
+            .iter()
+            .map(|film| (film.state, film.last.as_deref(), film.size))
+            .collect();
+        assert_eq!(
+            films,
+            [
+                (HEALTHY, Some(at), 5),
+                (DAMAGED, Some(at), 5),
+                (CHANGED, None, 7),
+                (NOT_CHECKED, None, 5),
+            ]
+        );
+        for (mark, label) in [HEALTHY, DAMAGED, CHANGED, NOT_CHECKED] {
+            assert!(
+                standing.summary.rows.contains(&(mark, label.into(), 1)),
+                "{label}"
+            );
+        }
     }
 
     #[test]

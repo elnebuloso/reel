@@ -2043,6 +2043,7 @@ fn a_run_as_json_prints_its_report_on_stdout_and_says_the_rest_on_stderr() {
         ),
         "{text}"
     );
+    assert!(text.contains(",\"ended\":\""), "{text}");
     assert!(text.ends_with(",\"stopped\":null,\"exit\":1}\n"), "{text}");
     assert_eq!(reports(&folder), [text]);
     assert!(stderr(&result).contains("✗ Film/b.mp4  [mov,mp4,m4a,3gp,3g2,mj2] stream 0"));

@@ -434,6 +434,7 @@ fn go(args: &cli::Run, output: &Output, started: DateTime<Utc>) -> Result<Exit, 
     let json = summary.json(&[
         ("settings", settings.json()),
         ("started", json_text(&sidecar::as_timestamp(started))),
+        ("ended", json_text(&sidecar::now())),
         (
             "stopped",
             reason.as_deref().map_or("null".into(), json_text),
