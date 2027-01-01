@@ -14,7 +14,8 @@ listed by `reel COMMAND --help`.
 
 ## Look up
 
-- [Commands](commands.md) – what each command does, with defaults, budget and exit codes (reference)
+- [Commands](commands.md) – what each command does, `reel browser` with its page included, with defaults,
+  budget and exit codes (reference)
 - [Configuration](configuration.md) – every key of `.reel/config.toml` with its default (reference)
 - [The sidecar](sidecar.md) – what is in `film.mp4.reel`, and what to mind when moving or deleting
   (reference)

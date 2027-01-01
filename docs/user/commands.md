@@ -8,6 +8,7 @@ of the output under [Output](output.md).
 |---|---|
 | [`run`](#reel-run) | everything due, in one run: check, heal, chapters |
 | [`status`](#reel-status) | say how the collection stands, without reading a film |
+| [`browser`](#reel-browser) | show the collection as a page in the browser |
 | [`review`](#reel-review) | present the waiting copies, one by one |
 | [`show`](#reel-show) | show everything about one film |
 | [`undo`](#reel-undo) | take back the last change in a film |
@@ -35,6 +36,7 @@ What is "new" depends on the command:
 - `status`, `show`: these write nothing. Here `1` means that something needs you: a damaged film, an
   unusable sidecar or, for `status`, a waiting copy.
 - `undo` ends with `0` or `2`, also when there is no way back.
+- `browser` ends with `0` when you stop it with Ctrl-C, and with `2` when it cannot start.
 
 Old findings cause no `1` in `run`, `chapters`, `repair`, `check` and `review`. A run with `--dry-run`
 records nothing and therefore never ends with `1`. Reaching the end of the budget is not an error.
@@ -223,6 +225,40 @@ What the lines of the summary mean:
 | `findings` | every film that needs you, with `film`, `mark`, `finding`, `at` |
 | `full_check` | `films`, `bytes`, `seconds`, `runs` |
 | `old_originals` | `count`, `bytes`, `first_expires` |
+
+## reel browser
+
+`reel browser [PATH]` serves a page that shows how the collection stands, and prints its address, by default
+`http://127.0.0.1:7335`. It runs until you stop it with Ctrl-C. Like `status` it reads only the sidecars, and
+it changes nothing: whatever there is to do, the page gives you as a command for the terminal. Without PATH it
+takes the collection around the current folder.
+
+| Option | Values | Default |
+|---|---|---|
+| `--port` | port to serve the page on; `0` takes any free one | `7335` |
+| `--host` | IP address to serve the page on | `127.0.0.1` |
+| `--ext` | an extension, repeatable | `mp4` |
+
+**Port in use:** reel names the next free one and asks `Use 7336? [Y/n]`. Without a terminal it stops with exit
+code `2` and prints the command with the free port.
+
+**Who can read the page:** With the default only this machine. `--host 0.0.0.0` lets in every machine that
+reaches this one over the network, for example when reel runs on a NAS. There is no password and no encryption:
+each of them can read the names, the folders and the findings of all video files. reel says so when it starts.
+Do not open the port to the internet.
+
+The page has two views and calls the films of the collection video files:
+
+- **Overview:** The ring shows the states that [`reel status`](#reel-status) counts, the thin ring inside it when
+  the files were last checked. Small slices are drawn wider than their share, so that a single damaged file can be
+  seen; the numbers beside the ring are exact. Around it are the files that need you, the last 30 runs from
+  `.reel/reports/` and the next step. A click on a state or an age opens the list with this filter.
+- **Video files:** The list, with a search over folder and name and filters by state, last check and, if there is
+  more than one, file type. Each filter says how many files it would show. A click on a file opens what
+  [its sidecar](sidecar.md) holds. View, filters and file are in the address, so you can bookmark them.
+
+The page renews itself every 60 seconds, every 10 during a run, and only while its tab is visible. It recognises
+a run only on the machine that serves the page, not one that checks the same collection from another machine.
 
 ## reel show
 

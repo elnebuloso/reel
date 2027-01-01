@@ -29,7 +29,8 @@ Media servers play films and backups copy them; whether a film is still intact i
 ffmpeg can check a film, but for a collection you would need a script of your own that knows what has
 been checked, what has changed, what is new and what is due tonight. That is what reel does.
 
-- **Simple.** `reel run` does what is due. `reel status` says how things stand and what to do next.
+- **Simple.** `reel run` does what is due. `reel status` says how things stand and what to do next, and
+  `reel browser` shows it as a page.
 - **Remembers.** What reel knows about a film is in a small text file beside it, `film.mp4.reel`. There
   is no database and no service.
 - **Stays out of the way.** A run takes the time you give it, at low priority, and the next run goes on
@@ -46,6 +47,7 @@ been checked, what has changed, what is new and what is due tonight. That is wha
 reel run --dry-run /path/to/films   # what would happen; writes nothing
 reel run /path/to/films             # check, heal, write chapters
 reel status /path/to/films          # how the collection stands; reads no film
+reel browser /path/to/films         # the same as a page in the browser; changes nothing
 ```
 
 By default, `reel run` writes chapters, a mark every five minutes, into healthy films that have none.

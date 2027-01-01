@@ -64,7 +64,7 @@ A typing error stops the command before it writes anything, and names the line a
 | `check` | `ext`, `check`, `budget`, `jobs`, `intervals` |
 | `chapters` | `ext`, `chapters`, `keep-free` |
 | `repair` | `ext`, `repair`, `keep-free`, `in-place-recipes` |
-| `status` | `ext`, `budget`, `intervals`, `keep-originals` |
+| `status`, `browser` | `ext`, `budget`, `intervals`, `keep-originals` |
 | `review` | `ext` |
 
 ## Notes on single keys
