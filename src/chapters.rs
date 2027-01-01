@@ -3,6 +3,7 @@
 
 use std::ops::Range;
 use std::path::Path;
+use std::sync::atomic::AtomicU64;
 
 use crate::check::{self, TOOL};
 use crate::copies::{self, InPlace, Piece, Refused, Writer};
@@ -170,7 +171,7 @@ fn media(video: &Path) -> Result<Vec<Placed>, Failed> {
     match probe::container(video) {
         Some("matroska") => {
             let film = mkv::Matroska::read(video)?;
-            let frames = film.frames().0.into_iter();
+            let frames = film.frames(&copies::interrupted).0.into_iter();
             Ok(frames
                 .map(|track| track.iter().map(|f| (f.offset, f.size)).collect())
                 .collect())
@@ -228,8 +229,12 @@ fn proven(
     if moved != samples || overlaps {
         return Err("picture or sound samples moved".into());
     }
-    if let verify::Verdict::Found(finding) = verify::check(video, false) {
-        return Err(format!("structure: {}", finding.error));
+    match verify::check_until(video, false, &copies::interrupted, &AtomicU64::new(0)) {
+        Some((verify::Verdict::Clean, _)) => {}
+        Some((verify::Verdict::Found(finding), _)) => {
+            return Err(format!("structure: {}", finding.error));
+        }
+        None => return Err("interrupted".into()),
     }
     let (before, now) = undo::checksums(video, undo).map_err(|error| error.to_string())?;
     if before != undo.checksum {
@@ -270,6 +275,10 @@ pub fn written_in_place(
     };
     let before = copies::read_the_film(video).map_err(Refused::Film)?;
     let samples = media(video)?;
+    let interrupted = || io(std::io::ErrorKind::Interrupted.into());
+    if copies::interrupted() {
+        return Err(interrupted());
+    }
     let undo = undo::prepare(video, change, sum, facts.mtime.clone()).map_err(io)?;
 
     let key = |name: &str| Value::Str(name.to_string());
@@ -289,7 +298,12 @@ pub fn written_in_place(
     let now = match proof {
         Ok(now) => now,
         Err(why) => {
-            return Err(match undo::restore(video, &undo) {
+            let back = match undo::restore(video, &undo) {
+                // Every byte is back; only the read that confirms it was given up.
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => Ok(true),
+                back => back,
+            };
+            return Err(match back {
                 Ok(true) => {
                     undo::pop(&mut data);
                     match previous {
@@ -297,6 +311,9 @@ pub fn written_in_place(
                         None => data.remove(BLOCK),
                     }
                     sidecar::write(&target, &data).map_err(io)?;
+                    if copies::interrupted() {
+                        return Err(interrupted());
+                    }
                     Refused::Film(format!("{why} – put back as it was"))
                 }
                 Ok(false) => Refused::Film(format!(

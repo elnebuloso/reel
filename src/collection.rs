@@ -18,11 +18,15 @@ pub fn wanted_extensions(extensions: &[String]) -> HashSet<String> {
         .collect()
 }
 
-/// Every file below the root, without entering a folder that carries the marker.
+/// Every file below the root, without entering a folder that carries the marker; only those found
+/// so far once Ctrl-C or SIGTERM came.
 pub fn walk(root: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut folders = vec![root.to_path_buf()];
     while let Some(folder) = folders.pop() {
+        if crate::copies::interrupted() {
+            break;
+        }
         // Like `os.walk`: a folder that cannot be listed is passed over in silence.
         let Ok(entries) = fs::read_dir(&folder) else {
             continue;

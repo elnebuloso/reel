@@ -18,7 +18,7 @@ use std::path::Path;
 use memmap2::Mmap;
 
 use crate::mp4::{Failed, Kind, Probe, Stream, invalid, whole_seconds};
-use crate::verify::Samples;
+use crate::verify::{Samples, Stop};
 use crate::{h264, hevc};
 
 /// ffmpeg's default `probesize`: how many bytes of packets `avformat_find_stream_info` reads at
@@ -786,7 +786,7 @@ impl TransportStream {
     /// transport error, a length the packet does not have.
     // shortcut: ffmpeg says it again for each packet it reads twice, while it looks for the
     // streams at the start and for the length at the end; here it is said once
-    pub fn units(&self) -> (Vec<Units<'_>>, Vec<String>) {
+    pub fn units(&self, stop: &Stop) -> (Vec<Units<'_>>, Vec<String>) {
         let mut units: Vec<Units> = self
             .tracks
             .iter()
@@ -799,7 +799,11 @@ impl TransportStream {
         let mut said = Vec::new();
         let mut open: Vec<Option<Open>> = self.tracks.iter().map(|_| None).collect();
         let mut last_cc: Vec<Option<u8>> = vec![None; self.tracks.len()];
-        for (position, packet) in self.ts_packets(self.start) {
+        for (count, (position, packet)) in self.ts_packets(self.start).enumerate() {
+            // Not at every packet: asking costs more than reading one.
+            if count % 1024 == 0 && stop() {
+                break;
+            }
             let Some((pid, start, random_access, payload)) = ts_packet(packet) else {
                 continue;
             };
@@ -874,7 +878,7 @@ impl TransportStream {
     /// Every packet of every track, by track index as in `tracks`, each in file order.
     #[cfg(test)]
     pub fn packets(&self) -> Vec<Packets> {
-        let (units, _) = self.units();
+        let (units, _) = self.units(&|| false);
         units
             .iter()
             .enumerate()
@@ -1118,7 +1122,7 @@ mod tests {
         assert_eq!(found[0][1..], whole[0][1..]);
         assert_eq!(found[1], whole[1]);
         assert_eq!(
-            bent.units().1,
+            bent.units(&|| false).1,
             [
                 "[mpegts] Packet corrupt (stream = 0, dts = 126000).",
                 "[in#0/mpegts] corrupt input packet in stream 0"

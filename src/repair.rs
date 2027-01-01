@@ -320,10 +320,10 @@ fn in_place(
     let proven = (|| {
         let deep = level == CheckLevel::Full;
         let (looked, sum) = rayon::join(
-            || verify::check_until(&copy, deep, &|| false, &AtomicU64::new(0)),
+            || verify::check_until(&copy, deep, &copies::interrupted, &AtomicU64::new(0)),
             || checksum::of(&copy),
         );
-        let (verdict, unchecked) = looked.expect("never stopped");
+        let (verdict, unchecked) = looked.ok_or(io::Error::from(io::ErrorKind::Interrupted))?;
         if let Verdict::Found(finding) = verdict {
             return Err(Refused::Film(format!(
                 "the repaired copy still has a finding, the video file stays as it was: {}",

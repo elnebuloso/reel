@@ -188,10 +188,11 @@ fn go(args: &cli::Run, output: &Output, started: DateTime<Utc>) -> Result<Exit, 
         step_aside();
     }
     let wanted = config.wanted(&args.extensions);
-    copies::catch_interruptions();
     let reel = home.join(config::FOLDER);
     let mut lock = None;
+    // Until there is a lock to clear away, Ctrl-C ends the run on the spot.
     if !first && !args.dry_run {
+        copies::catch_interruptions();
         lock = Some(Lock::take(&reel, output)?);
     }
 
@@ -206,6 +207,9 @@ fn go(args: &cli::Run, output: &Output, started: DateTime<Utc>) -> Result<Exit, 
     let due = plan
         .as_ref()
         .map(|plan| check::look(&path, &wanted, plan, &mut tally));
+    if copies::interrupted() {
+        return Err("interrupted — stopping here".into());
+    }
     if due.is_none() {
         let videos = videos_at(&path, &wanted);
         tally.films = videos.len();
@@ -245,6 +249,7 @@ fn go(args: &cli::Run, output: &Output, started: DateTime<Utc>) -> Result<Exit, 
             output.log(Level::Info, Mark::Skipped, "Nothing written.");
             return Ok(Exit::Quiet);
         }
+        copies::catch_interruptions();
         fs::create_dir(&reel).map_err(|error| format!("{}: {error}", reel.display()))?;
         lock = Some(Lock::take(&reel, output)?);
     }
@@ -300,6 +305,9 @@ fn go(args: &cli::Run, output: &Output, started: DateTime<Utc>) -> Result<Exit, 
             Ok(count) => deleted = count,
             Err(why) => stopped = Some(Stopped(why)),
         }
+    }
+    if stopped.is_none() && copies::interrupted() {
+        stopped = Some(Stopped("interrupted — stopping here".into()));
     }
 
     let dry_run = args.dry_run;
@@ -491,10 +499,14 @@ const LOWEST_BEST_EFFORT: libc::c_int = (2 << 13) | 7;
 fn measure_copies(videos: &[PathBuf], films: &mut Films, tally: &mut Tally) -> Result<(), Stopped> {
     films.create = true;
     for video in videos {
+        if copies::interrupted() {
+            break;
+        }
         for folder in [repair::FOLDER, chapters::FOLDER] {
             let copy = copies::copy_path(video, folder);
             if copy.is_file() && !sidecar::path_for(&copy).exists() {
-                check::measure(&copy, CheckLevel::Structure, false, &|| false, films, tally)?;
+                let stop = &copies::interrupted;
+                check::measure(&copy, CheckLevel::Structure, false, stop, films, tally)?;
             }
         }
     }
@@ -516,6 +528,7 @@ type Standing = Vec<(PathBuf, Option<Value>)>;
 fn to_do<T>(videos: &[PathBuf], writer: &copies::Writer<T>) -> (Vec<PathBuf>, Standing) {
     let told: Vec<_> = videos
         .par_iter()
+        .filter(|_| !copies::interrupted())
         .filter_map(|video| {
             let Looked::Found { data, facts } = sidecar::look_at(video) else {
                 return None;

@@ -787,6 +787,7 @@ pub fn look(path: &Path, wanted: &HashSet<String>, plan: &Plan, tally: &mut Tall
     // Over an unchanged collection reading the sidecars is all there is: one per core.
     let looked: Vec<_> = paths
         .into_par_iter()
+        .filter(|_| !copies::interrupted())
         .map(|(path, level, intervals)| {
             let looked = sidecar::look_at(&path);
             let mut need = due::need(&looked, level, intervals, now);
@@ -857,6 +858,9 @@ pub fn work(
         pass(path, data, films, tally);
     }
     for (path, level) in &due.quick {
+        if copies::interrupted() {
+            return Err(Stopped("interrupted — stopping here".into()));
+        }
         measure(path, *level, false, &|| false, films, tally)?;
     }
     let mut budget = due.budget;
@@ -1275,7 +1279,10 @@ pub fn measure(
                 || checksum::until(video, stop, &AtomicU64::new(0)),
             );
             let charged = films.shares.end(Instant::now(), mark);
-            let Some((verdict, skipped)) = looked else {
+            // The check may be through before the checksum is given up, which is no damage.
+            let cut_short =
+                matches!(&sum, Err(error) if error.kind() == std::io::ErrorKind::Interrupted);
+            let Some((verdict, skipped)) = looked.filter(|_| !cut_short) else {
                 return Ok(given_up(&shown, output));
             };
             took = pace(began.elapsed(), facts.size);
@@ -1633,6 +1640,32 @@ mod tests {
         );
         assert_eq!(compared, Ok(false));
         assert_eq!(fs::read_to_string(&target).unwrap(), checked);
+    }
+
+    #[test]
+    fn a_checksum_given_up_behind_a_finished_check_is_no_finding() {
+        let root = scratch("check_sum_given_up");
+        // Nothing in an AVI is checked, so the check asks once and is through.
+        let video = root.join("a.avi");
+        let film = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/one-second.avi");
+        fs::copy(film, &video).unwrap();
+        let output = Output::new(false, true, crate::output::Color::Never);
+        let mut films = Films::new(&root, true, false, &output);
+        let asked = AtomicU64::new(0);
+        let stop = move || asked.fetch_add(1, Ordering::SeqCst) >= 2;
+
+        let done = measure(
+            &video,
+            CheckLevel::Full,
+            false,
+            &stop,
+            &mut films,
+            &mut Tally::default(),
+        );
+
+        assert_eq!(done, Ok(false));
+        let sidecar = sidecar::contents(&sidecar::path_for(&video)).unwrap();
+        assert_eq!(sidecar.get(HEALTH), None);
     }
 
     #[test]

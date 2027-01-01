@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use xxhash_rust::xxh3::Xxh3Default;
 
+use crate::copies;
 use crate::verify::Stop;
 
 /// 128-bit xxh3: one core hashes faster than a disk reads, and bitrot is no adversary that a
@@ -14,9 +15,10 @@ use crate::verify::Stop;
 pub const ALGORITHM: &str = "xxh3-128";
 
 /// The checksum of the whole file, read rather than mapped: a sector the disk cannot read is an
-/// error here, where under a map it would end the process.
+/// error here, where under a map it would end the process. Given up like `until` once Ctrl-C or
+/// SIGTERM came.
 pub fn of(path: &Path) -> io::Result<String> {
-    until(path, &|| false, &AtomicU64::new(0))
+    until(path, &copies::interrupted, &AtomicU64::new(0))
 }
 
 /// `of`, given up as soon as `stop` says so, with an error of kind `Interrupted`. Adds each
@@ -42,7 +44,7 @@ pub fn until(path: &Path, stop: &Stop, read: &AtomicU64) -> io::Result<String> {
 }
 
 /// Two checksums from one read: the file as it would be cut to `length` with `patches` written
-/// over it, and the file as it is.
+/// over it, and the file as it is. Given up like `of`.
 pub fn of_both(
     path: &Path,
     length: u64,
@@ -53,6 +55,9 @@ pub fn of_both(
     let mut buffer = vec![0; 1 << 20];
     let mut at = 0u64;
     loop {
+        if copies::interrupted() {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
         let read = match file.read(&mut buffer) {
             Ok(0) => break,
             Ok(read) => read,

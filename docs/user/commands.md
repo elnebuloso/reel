@@ -85,7 +85,8 @@ without `--yes` it writes nothing and says how to begin.
 lock and says so.
 
 **Stopping:** Ctrl-C and SIGTERM end the run within seconds, even in the middle of a long check. The video file it
-was working on gets no entry, and the next run checks it again.
+was working on gets no entry, and the next run checks it again. A change to an original is either complete, with
+its way back in the sidecar, or taken back; a half-written copy is deleted.
 
 **Report:** Every run stores its report as JSON in `.reel/reports/`.
 

@@ -18,6 +18,7 @@ use crate::chapters::Chapter;
 use crate::copies::Piece;
 use crate::mp4::{Failed, Kind, Probe, Stream, invalid, whole_seconds};
 use crate::undo::Change;
+use crate::verify::Stop;
 
 const SEGMENT: u32 = 0x1853_8067;
 const SEEK_HEAD: u32 = 0x114D_9B74;
@@ -503,7 +504,7 @@ impl Matroska {
     /// Every frame of every track, by track index as in `tracks`, each in file order, and what
     /// ffmpeg's demuxer says where the clusters are broken. Past a break it reads on from the next
     /// top-level element, as ffmpeg's `matroska_resync` finds it.
-    pub fn frames(&self) -> (Vec<Vec<Frame>>, Vec<String>) {
+    pub fn frames(&self, stop: &Stop) -> (Vec<Vec<Frame>>, Vec<String>) {
         let data = &self.data[..];
         let mut frames: Vec<Vec<Frame>> = self.tracks.iter().map(|_| Vec::new()).collect();
         let mut complaints = Vec::new();
@@ -513,7 +514,7 @@ impl Matroska {
         // failed only for its parent is read once more inside a segment of unknown size
         let mut good = at;
         let mut failed = None;
-        loop {
+        while !stop() {
             let walked = match segment_end {
                 _ if at >= data.len() => match segment_end {
                     Some(end) if end > data.len() as u64 => Err(said(format!(
@@ -538,8 +539,10 @@ impl Matroska {
                         .get(from..)
                         .unwrap_or_default()
                         .windows(4)
-                        .position(|id| {
+                        .enumerate()
+                        .position(|(count, id)| {
                             LEVEL_1.contains(&u32::from_be_bytes(id.try_into().unwrap()))
+                                || (count % (1 << 20) == 0 && stop())
                         });
                     match found {
                         Some(found) => at = from + found,
@@ -1147,7 +1150,7 @@ mod tests {
     #[test]
     fn frames_match_the_packets_ffprobe_measured() {
         let film = Matroska::read(&film(CHAPTERED)).unwrap();
-        let frames = film.frames().0;
+        let frames = film.frames(&|| false).0;
         let video: Vec<_> = VIDEO_PACKETS
             .iter()
             .map(|&(pts, size, position, keyframe)| Frame {
@@ -1175,7 +1178,7 @@ mod tests {
         // its three-byte size, all ones
         bytes[cluster + 4..cluster + 7].copy_from_slice(&[0x3F, 0xFF, 0xFF]);
         let path = written("unknown.mkv", &bytes);
-        let frames = Matroska::read(&path).unwrap().frames().0;
+        let frames = Matroska::read(&path).unwrap().frames(&|| false).0;
         std::fs::remove_file(&path).unwrap();
         // measured once with ffprobe: the same 25, 48 and 1 packets
         let counts: Vec<_> = frames.iter().map(Vec::len).collect();
@@ -1213,7 +1216,7 @@ mod tests {
     /// The bytes of every frame, track by track.
     fn frame_bytes(path: &Path) -> Vec<Vec<Vec<u8>>> {
         let film = Matroska::read(path).unwrap();
-        film.frames()
+        film.frames(&|| false)
             .0
             .iter()
             .map(|frames| {

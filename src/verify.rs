@@ -55,6 +55,24 @@ impl Samples for Ranges<'_> {
     }
 }
 
+/// The samples of a track until `stop` says so; from then on none is read any more.
+struct Until<'a> {
+    samples: &'a dyn Samples,
+    stop: &'a Stop,
+}
+
+impl Samples for Until<'_> {
+    fn count(&self) -> usize {
+        self.samples.count()
+    }
+
+    fn read(&self, index: usize, with: &mut dyn FnMut(&[u8])) {
+        if !(self.stop)() {
+            self.samples.read(index, with);
+        }
+    }
+}
+
 /// Checks the samples of one track. A codec plugs in here; the samples arrive in parallel, so
 /// one sample is all a checker sees, after `prepare` has seen all of them in order.
 pub trait Codec: Send + Sync {
@@ -194,6 +212,7 @@ impl Look {
 /// Checks the film at `path`, read as the container its first bytes name. Without `deep` the
 /// picture and sound data behind each slice header and each first ics_info is left unread: the
 /// entropy decoding there is what takes a minute.
+#[cfg(test)]
 pub fn check(path: &Path, deep: bool) -> Verdict {
     check_until(path, deep, &|| false, &AtomicU64::new(0))
         .expect("never stopped")
@@ -377,7 +396,10 @@ fn run(jobs: Vec<Result<Job, Said>>, stop: &Stop, read: &AtomicU64) -> Vec<Said>
         .map(|job| match job {
             Err(said) => vec![said],
             Ok(mut job) => {
-                job.codec.prepare(&*job.samples);
+                job.codec.prepare(&Until {
+                    samples: &*job.samples,
+                    stop,
+                });
                 let job = &job;
                 let found: Vec<(usize, String)> = (0..job.samples.count())
                     .into_par_iter()
@@ -421,7 +443,7 @@ fn matroska(path: &Path, deep: bool, stop: &Stop, read: &AtomicU64) -> Look {
         Ok(film) => film,
         Err(mp4::Failed(why)) => return Look::failed(why),
     };
-    let (frames, container) = film.frames();
+    let (frames, container) = film.frames(stop);
     let mut said: Vec<Said> = container.into_iter().map(Said::container).collect();
     let ranges: Vec<Vec<Range<usize>>> = frames
         .iter()
@@ -501,7 +523,7 @@ fn transport_stream(path: &Path, deep: bool, stop: &Stop, read: &AtomicU64) -> L
         Ok(stream) => stream,
         Err(mp4::Failed(why)) => return Look::failed(why),
     };
-    let (units, container) = stream.units();
+    let (units, container) = stream.units(stop);
     let mut said: Vec<Said> = container.into_iter().map(Said::container).collect();
     let streams = stream.streams();
     // the 90 kHz clock starts anywhere; ffmpeg counts from the earliest first PTS of all tracks
@@ -678,6 +700,56 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    /// Counts the samples `prepare` gets to see.
+    struct Counting(std::sync::Arc<AtomicU64>);
+
+    impl Codec for Counting {
+        fn prepare(&mut self, samples: &dyn Samples) {
+            for index in 0..samples.count() {
+                samples.read(index, &mut |_| {
+                    self.0.fetch_add(1, Ordering::Relaxed);
+                });
+            }
+        }
+
+        fn check(&self, _: usize, _: &[u8], _: &mut Vec<String>) {}
+    }
+
+    #[test]
+    fn a_check_given_up_reads_no_further_sample_ahead_of_the_check_either() {
+        let ranges = [0..1, 1..2, 2..3, 3..4];
+        for (stop_after, expected) in [(0, 0), (2, 2), (9, 4)] {
+            let seen = std::sync::Arc::new(AtomicU64::new(0));
+            let job = Job {
+                stream: 0,
+                codec: Box::new(Counting(seen.clone())),
+                samples: Box::new(Ranges {
+                    data: &[0; 4],
+                    ranges: &ranges,
+                }),
+                times: vec![None; 4],
+            };
+            let so_far = seen.clone();
+            let stop = move || so_far.load(Ordering::Relaxed) >= stop_after;
+
+            run(vec![Ok(job)], &stop, &AtomicU64::new(0));
+
+            assert_eq!(seen.load(Ordering::Relaxed), expected);
+        }
+    }
+
+    #[test]
+    fn a_container_given_up_is_not_walked_through() {
+        let stream = TransportStream::read(Path::new(&film("fifth-of-a-second-with-sound.ts")));
+        let stream = stream.unwrap();
+        let units = stream.units(&|| true).0;
+        assert!(units.iter().all(|units| units.count() == 0));
+
+        let matroska = Matroska::read(Path::new(&film("one-second-of-motion.mkv"))).unwrap();
+        let frames = matroska.frames(&|| true).0;
+        assert!(frames.iter().all(Vec::is_empty));
     }
 
     #[test]
