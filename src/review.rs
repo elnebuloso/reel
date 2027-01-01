@@ -113,7 +113,10 @@ fn review(
         })
     };
     let summary = Summary {
-        headline: format!("Looked at {}", counted(tally.films, "film", "films")),
+        headline: format!(
+            "Looked at {}",
+            counted(tally.films, "video file", "video files")
+        ),
         rows: vec![
             (Mark::Broken, "copies refused".into(), films.findings),
             (Mark::Changing, "copies accepted".into(), tally.accepted),
@@ -191,7 +194,7 @@ fn walk(
                 Level::Info,
                 Mark::Changing,
                 &format!(
-                    "{shown}  the {} was made from the film before the {} — out of date, removed",
+                    "{shown}  the {} was made from the video file before the {} — out of date, removed",
                     kind.copy, KINDS[took].copy
                 ),
             );
@@ -287,13 +290,13 @@ impl Offer<'_> {
             &format!("{shown}  a {} waits for you", kind.copy),
         );
         let copy_probe = waiting.get(sidecar::FACTS).unwrap_or(&Value::Null);
-        let lines = (kind.facing)("film", self.data, &numbers, self.size)
+        let lines = (kind.facing)("video file", self.data, &numbers, self.size)
             .into_iter()
             .chain((kind.facing)("copy", &waiting, copy_probe, copy_facts.size));
         for line in lines {
             output.log(Level::Info, Mark::Plain, &line);
         }
-        let question = format!("Replace the film with the {}?", kind.copy);
+        let question = format!("Replace the video file with the {}?", kind.copy);
         let yes = all
             || confirm(answers, &question, false).map_err(|error| {
                 Stopped(format!("{shown}: no answer ({error}) — stopping here"))
@@ -594,11 +597,11 @@ mod tests {
             );
             let facts = sidecar::video_facts(&video).unwrap();
             let data = sidecar::read(&sidecar::path_for(&video)).unwrap();
-            for block in [sidecar::FILM, sidecar::FACTS, sidecar::HEALTH] {
+            for block in [sidecar::FILE, sidecar::FACTS, sidecar::HEALTH] {
                 assert_eq!(data.get(block), record.get(block), "{block}");
             }
             assert!(sidecar::describes_file(
-                data.get(sidecar::FILM).unwrap(),
+                data.get(sidecar::FILE).unwrap(),
                 &facts
             ));
             assert!(!copy.parent().unwrap().exists());
@@ -658,7 +661,10 @@ mod tests {
         let facts = sidecar::video_facts(&other).unwrap();
         assert_eq!(
             copies::not_ready(&data, &facts, &film),
-            Some(("width is 320 in the copy, 128 in the film".into(), false))
+            Some((
+                "width is 320 in the copy, 128 in the video file".into(),
+                false
+            ))
         );
     }
 

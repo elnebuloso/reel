@@ -58,7 +58,7 @@ fn serve(args: &cli::Browser, output: &Output) -> Result<Exit, String> {
         output.log(
             Level::Warning,
             Mark::Waiting,
-            "everybody in the network can read the names of the films and their findings: no password, no encryption",
+            "everybody in the network can read the names of the video files and their findings: no password, no encryption",
         );
     }
     end_on_interruption();
@@ -288,7 +288,7 @@ impl Site {
                 Ok(json) => page(JSON, json.into_bytes()),
                 Err(why) => refusal("500 Internal Server Error", &why),
             },
-            "/api/film" => self.film(query),
+            "/api/file" => self.film(query),
             _ => refusal("404 Not Found", "no such page"),
         }
     }
@@ -353,7 +353,7 @@ impl Site {
                 ),
                 // Each as a text of its own: one cut short spoils only itself.
                 ("runs", format!("[{}]", runs.join(","))),
-                ("films", format!("[{}]", listed.join(","))),
+                ("files", format!("[{}]", listed.join(","))),
             ],
         );
         Ok(Seen {
@@ -370,7 +370,7 @@ impl Site {
             .find_map(|pair| pair.strip_prefix("path="))
             .and_then(decoded);
         let Some(asked) = asked else {
-            return refusal("400 Bad Request", "no film named");
+            return refusal("400 Bad Request", "no video file named");
         };
         let known = |site: &Site| {
             let seen = site.seen.lock().expect("no look at the collection panics");
@@ -380,7 +380,7 @@ impl Site {
         // The first look may still be to come, and the film newer than the last one.
         let film = known(self).or_else(|| self.collection().ok().and_then(|_| known(self)));
         let Some(film) = film else {
-            return refusal("404 Not Found", "no such film in the collection");
+            return refusal("404 Not Found", "no such video file in the collection");
         };
         let looked = sidecar::look_at(&film);
         let told = show::told(&film, &looked, &Local);
@@ -568,8 +568,8 @@ mod tests {
             "405 Method Not Allowed"
         );
         assert_eq!(get(&site, "/etc/passwd").status, "404 Not Found");
-        assert_eq!(get(&site, "/api/film").status, "400 Bad Request");
-        assert_eq!(get(&site, "/api/film?path=%4").status, "400 Bad Request");
+        assert_eq!(get(&site, "/api/file").status, "400 Bad Request");
+        assert_eq!(get(&site, "/api/file?path=%4").status, "400 Bad Request");
     }
 
     #[test]
@@ -590,7 +590,7 @@ mod tests {
     #[test]
     fn only_films_of_the_collection_can_be_asked_for() {
         let root = scratch("browser_films");
-        let folder = root.join("films");
+        let folder = root.join("video files");
         fs::create_dir(&folder).unwrap();
         fs::write(root.join("outside.mp4"), "").unwrap();
         fs::write(folder.join("Big Buck & Bunny ü.mp4"), "").unwrap();
@@ -599,7 +599,7 @@ mod tests {
 
         let found = get(
             &site,
-            "/api/film?path=Big%20Buck%20%26%20Bunny%20%C3%BC.mp4",
+            "/api/file?path=Big%20Buck%20%26%20Bunny%20%C3%BC.mp4",
         );
         assert_eq!(found.status, "200 OK");
         assert!(text(&found).contains("not checked"), "{}", text(&found));
@@ -608,7 +608,7 @@ mod tests {
             r#"{"read":0,"total":0}"#
         );
         for asked in ["../outside.mp4", outside.to_str().unwrap(), ""] {
-            let refused = get(&site, &format!("/api/film?path={asked}"));
+            let refused = get(&site, &format!("/api/file?path={asked}"));
             assert_eq!(refused.status, "404 Not Found", "{asked}");
         }
     }

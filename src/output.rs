@@ -781,7 +781,7 @@ mod tests {
 
     fn summary(rows: &[(Mark, &str, usize)], next: Option<&str>) -> Summary {
         Summary {
-            headline: "Checked 4 films".into(),
+            headline: "Checked 4 video files".into(),
             rows: rows
                 .iter()
                 .map(|&(mark, label, count)| (mark, label.to_string(), count))
@@ -806,7 +806,7 @@ mod tests {
         assert_eq!(
             closing(&found, SECOND, false, false),
             [
-                "✓ Checked 4 films in 1.2 s",
+                "✓ Checked 4 video files in 1.2 s",
                 "",
                 "  ✗ new findings       1",
                 "  → sidecars created  12",
@@ -818,7 +818,7 @@ mod tests {
         assert_eq!(
             closing(&found, SECOND, false, true),
             [
-                "\x1b[32m✓\x1b[0m Checked 4 films in 1.2 s",
+                "\x1b[32m✓\x1b[0m Checked 4 video files in 1.2 s",
                 "",
                 "  \x1b[31m✗ new findings       1\x1b[0m",
                 "  \x1b[34m→\x1b[0m sidecars created  12",
@@ -848,12 +848,16 @@ mod tests {
         let known = summary(&[(Mark::Broken, "known findings", 1)], None);
         assert_eq!(
             closing(&known, SECOND, false, false),
-            ["✓ Checked 4 films in 1.2 s", "", "  ✗ known findings  1"]
+            [
+                "✓ Checked 4 video files in 1.2 s",
+                "",
+                "  ✗ known findings  1"
+            ]
         );
         let stopped = summary(&[], None);
         assert_eq!(
             closing(&stopped, SECOND, true, false),
-            ["✗ Stopped after 1.2 s · Checked 4 films"]
+            ["✗ Stopped after 1.2 s · Checked 4 video files"]
         );
     }
 
@@ -958,12 +962,12 @@ mod tests {
             None,
         );
         assert_eq!(
-            found.json(&[("films", "[]".into())]),
+            found.json(&[("files", "[]".into())]),
             concat!(
-                r#"{"headline":"Checked 4 films","#,
+                r#"{"headline":"Checked 4 video files","#,
                 r#""rows":[{"mark":"broken","label":"damaged","count":1},"#,
                 r#"{"mark":"skipped","label":"unchanged","count":0}],"#,
-                r#""next":null,"films":[]}"#
+                r#""next":null,"files":[]}"#
             )
         );
         assert_eq!(json_text("a \"b\"\\\n\u{1}"), r#""a \"b\"\\\n\u0001""#);

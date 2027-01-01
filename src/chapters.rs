@@ -7,7 +7,7 @@ use std::path::Path;
 use crate::check::{self, TOOL};
 use crate::copies::{self, InPlace, Piece, Refused, Writer};
 use crate::mp4::{self, Failed, Marks, Placed};
-use crate::sidecar::{self, FACTS, FILM, Facts, HEALTH};
+use crate::sidecar::{self, FACTS, FILE, Facts, HEALTH};
 use crate::undo::{self, Change, Undo};
 use crate::yaml::Value;
 use crate::{checksum, mkv, probe, verify};
@@ -211,7 +211,7 @@ fn proven(
     }
     let now = copies::read_the_film(video)?;
     if let Some(lost) = copies::complaint(facts, &now) {
-        return Err(format!("not the same film: {lost}"));
+        return Err(format!("not the same video file: {lost}"));
     }
     let touched: Vec<Range<u64>> = undo
         .bytes
@@ -309,9 +309,9 @@ pub fn written_in_place(
 
     let mut data = sidecar_now(video)?;
     let facts = sidecar::video_facts(video).map_err(io)?;
-    let mut film = sidecar::film_entry(&facts);
+    let mut film = sidecar::file_entry(&facts);
     film.set("checksum", check::checksum_entry(now));
-    data.set(FILM, film);
+    data.set(FILE, film);
     if let Some(mut entry) = data.get(FACTS).cloned() {
         entry.set("chapters", Value::Int(chapters.len() as i64));
         data.set(FACTS, entry);
@@ -346,12 +346,12 @@ mod tests {
         }
     }
 
-    const FILM: &str = "reel: 1\nfilm:\n  size: 17\n  mtime: '2026-12-22T15:24:20Z'\n";
+    const FILE: &str = "reel: 1\nfile:\n  size: 17\n  mtime: '2026-12-22T15:24:20Z'\n";
 
     /// A sidecar measured for `facts()` with these facts fields and health extras.
     fn sidecar(probe: &str, verify: &str) -> Value {
         load(&format!(
-            "{FILM}health:\n  version: 3\n{verify}facts:\n  version: 1\n{probe}"
+            "{FILE}health:\n  version: 3\n{verify}facts:\n  version: 1\n{probe}"
         ))
         .unwrap()
     }
@@ -373,9 +373,9 @@ mod tests {
         );
 
         let cases = [
-            (FILM.to_string(), "no facts entry yet"),
+            (FILE.to_string(), "no facts entry yet"),
             (
-                format!("{FILM}facts:\n  version: 1\n"),
+                format!("{FILE}facts:\n  version: 1\n"),
                 "no health entry yet",
             ),
         ];
@@ -461,7 +461,7 @@ mod tests {
         fs::write(
             sidecar::path_for(&video),
             format!(
-                "reel: 1\nfilm:\n  size: {}\n  mtime: '{}'\nhealth:\n  version: 3\n\
+                "reel: 1\nfile:\n  size: {}\n  mtime: '{}'\nhealth:\n  version: 3\n\
                  facts:\n  version: 1\n{probe}",
                 facts.size, facts.mtime
             ),
@@ -603,7 +603,7 @@ mod tests {
         video
     }
 
-    // Every state was read once with ffmpeg 6.1.1, `ffmpeg -v warning -i FILM -map 0 -f null -`
+    // Every state was read once with ffmpeg 6.1.1, `ffmpeg -v warning -i FILE -map 0 -f null -`
     // said nothing, and `ffprobe -show_chapters` found the chapters counted here.
     #[test]
     fn an_mp4_reads_without_a_word_after_every_step_with_moov_behind_or_in_front_of_the_data() {
@@ -779,7 +779,7 @@ mod tests {
             let data = sidecar::read(&sidecar::path_for(&video)).unwrap();
             let facts = sidecar::video_facts(&video).unwrap();
             assert!(
-                sidecar::describes_file(data.get(sidecar::FILM).unwrap(), &facts),
+                sidecar::describes_file(data.get(sidecar::FILE).unwrap(), &facts),
                 "{film}"
             );
             let (sum, _) = check::recorded_checksum(&data, &facts).unwrap();
@@ -811,7 +811,7 @@ mod tests {
             assert_eq!(fs::read(&video).unwrap(), original, "{film}");
             let back = sidecar::video_facts(&video).unwrap();
             assert!(sidecar::describes_file(
-                before.get(sidecar::FILM).unwrap(),
+                before.get(sidecar::FILE).unwrap(),
                 &back
             ));
         }
@@ -901,7 +901,7 @@ mod tests {
         times.sort();
         let median = times[times.len() / 2];
         println!(
-            "chapters of the film without the media data: median {median:?}, best {:?}",
+            "chapters of the video file without the media data: median {median:?}, best {:?}",
             times[0]
         );
         assert!(median.as_millis() <= 72, "median {median:?}");
@@ -950,7 +950,7 @@ mod tests {
         proving.sort();
         let median = writing[writing.len() / 2];
         println!(
-            "in-place chapters of the film: written in median {median:?} (best {:?}), \
+            "in-place chapters of the video file: written in median {median:?} (best {:?}), \
              proven in median {:?} (best {:?})",
             writing[0],
             proving[proving.len() / 2],

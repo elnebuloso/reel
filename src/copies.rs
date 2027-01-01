@@ -118,7 +118,7 @@ pub fn no_room_for(video: &Path, keep_free: u64) -> io::Result<Option<String>> {
         return Ok(None);
     }
     Ok(Some(format!(
-        "{:.1} GB free, a copy of this film needs {:.1} GB",
+        "{:.1} GB free, a copy of this video file needs {:.1} GB",
         free as f64 / 1e9,
         needed as f64 / 1e9
     )))
@@ -177,7 +177,7 @@ pub fn complaint(before: &Value, after: &Value) -> Option<String> {
             && !same(was, now)
         {
             return Some(format!(
-                "{field} is {} in the copy, {} in the film",
+                "{field} is {} in the copy, {} in the video file",
                 shown(now),
                 was.repr()
             ));
@@ -188,7 +188,9 @@ pub fn complaint(before: &Value, after: &Value) -> Option<String> {
             (before.get(field), after.get(field))
             && now < was
         {
-            return Some(format!("{field} is {now} in the copy, {was} in the film"));
+            return Some(format!(
+                "{field} is {now} in the copy, {was} in the video file"
+            ));
         }
     }
     let (length, copied) = (before.get("duration"), after.get("duration"));
@@ -196,7 +198,7 @@ pub fn complaint(before: &Value, after: &Value) -> Option<String> {
         && (now - was).abs() > SLIPPAGE
     {
         return Some(format!(
-            "the copy runs {}s, the film {}s",
+            "the copy runs {}s, the video file {}s",
             shown(copied),
             shown(length)
         ));
@@ -217,11 +219,11 @@ pub fn text(value: &Value) -> String {
 pub fn read_the_film(video: &Path) -> Result<Value, String> {
     crate::probe::probe(video)
         .map(|probe| Value::Map(probe.fields()))
-        .map_err(|Failed(why)| format!("the film cannot be read: {why}"))
+        .map_err(|Failed(why)| format!("the video file cannot be read: {why}"))
 }
 
 /// Why this waiting copy must not take the film's place, and whether that is only until
-/// `reel check` has been over it. `film` is what `read_the_film` returned. A quick `health`
+/// `reel check` has been over it. `file` is what `read_the_film` returned. A quick `health`
 /// entry counts as a measurement like a deep one: findings of both levels are treated alike.
 pub fn not_ready(copy_data: &Value, copy_facts: &Facts, film: &Value) -> Option<(String, bool)> {
     if let Some(found) = recorded_finding(copy_data) {
@@ -260,7 +262,7 @@ pub fn facing(label: &str, data: &Value, probe: &Value, size: u64) -> Vec<String
     let length = number(probe.get("duration")).map_or("?".to_string(), clock);
     let chapters = probe.get("chapters").map_or("?".to_string(), text);
     vec![format!(
-        "  {label}  facts {}  health {}  {length}  {chapters} chapters  {:.1} GB",
+        "  {label:<10}  facts {}  health {}  {length}  {chapters} chapters  {:.1} GB",
         at(FACTS),
         at(HEALTH),
         size as f64 / 1e9
@@ -342,7 +344,7 @@ pub fn repack_into(
         }
         if let Some(lost) = complaint(before, &Value::Map(probe.fields())) {
             return Err(Refused::Film(format!(
-                "the copy is not the same film: {lost}"
+                "the copy is not the same video file: {lost}"
             )));
         }
         fs::rename(&partial, target)?;
@@ -418,7 +420,7 @@ pub fn write_copies<T>(
         (0, _) => {
             let known = counted(counts.known, "known finding", "known findings");
             counts.leads.next(&path, &known).or_else(|| {
-                let films = counted(counts.unchecked, "film", "films");
+                let films = counted(counts.unchecked, "video file", "video files");
                 (counts.unchecked > 0)
                     .then(|| format!("reel check {path}  ({films} to check first)"))
             })
@@ -445,8 +447,8 @@ pub fn write_copies<T>(
             "Looked at {}",
             counted(
                 written + counts.untouched + counts.known + counts.unchecked + films.findings,
-                "film",
-                "films"
+                "video file",
+                "video files"
             )
         ),
         rows: vec![
@@ -642,25 +644,29 @@ mod tests {
             (
                 "subtitles",
                 "0",
-                "subtitles is 0 in the copy, 1 in the film",
+                "subtitles is 0 in the copy, 1 in the video file",
             ),
-            ("audio", "1", "audio is 1 in the copy, 2 in the film"),
+            ("audio", "1", "audio is 1 in the copy, 2 in the video file"),
             (
                 "codec",
                 "hevc",
-                "codec is 'hevc' in the copy, 'h264' in the film",
+                "codec is 'hevc' in the copy, 'h264' in the video file",
             ),
             (
                 "width",
                 "1280",
-                "width is 1280 in the copy, 1920 in the film",
+                "width is 1280 in the copy, 1920 in the video file",
             ),
             (
                 "height",
                 "720",
-                "height is 720 in the copy, 1080 in the film",
+                "height is 720 in the copy, 1080 in the video file",
             ),
-            ("duration", "4800", "the copy runs 4800s, the film 5400s"),
+            (
+                "duration",
+                "4800",
+                "the copy runs 4800s, the video file 5400s",
+            ),
         ] {
             assert_eq!(
                 differing(field, value).as_deref(),
@@ -685,11 +691,11 @@ mod tests {
         let probe = load("duration: 6730.5\nchapters: 23\n").unwrap();
         assert_eq!(
             facing("copy", &data, &probe, 1_354_714_098),
-            ["  copy  facts 2026-08-10  health 2026-08-18  1:52:10  23 chapters  1.4 GB"]
+            ["  copy        facts 2026-08-10  health 2026-08-18  1:52:10  23 chapters  1.4 GB"]
         );
         assert_eq!(
-            facing("film", &load("reel: 1\n").unwrap(), &Value::Null, 0),
-            ["  film  facts ?  health ?  ?  ? chapters  0.0 GB"]
+            facing("video file", &load("reel: 1\n").unwrap(), &Value::Null, 0),
+            ["  video file  facts ?  health ?  ?  ? chapters  0.0 GB"]
         );
     }
 
@@ -728,7 +734,7 @@ mod tests {
     #[test]
     fn pieces_are_written_in_order_and_stretches_taken_from_the_film() {
         let root = scratch("write_pieces");
-        let film = root.join("film");
+        let film = root.join("video file");
         fs::write(&film, (0..=255u8).cycle().take(1000).collect::<Vec<_>>()).unwrap();
         let copy = root.join("copy");
         write_pieces(

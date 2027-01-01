@@ -86,7 +86,7 @@ function ageOf(file) {
 /** Takes a fresh answer and adds to each file what the page sorts and searches by. */
 function take(fresh) {
   collection = fresh;
-  for (const file of collection.films) {
+  for (const file of collection.files) {
     const cut = file.name.lastIndexOf("/");
     file.base = file.name.slice(cut + 1);
     file.folder = cut < 0 ? collection.path : `${collection.path}/${file.name.slice(0, cut)}`;
@@ -201,14 +201,14 @@ function legend(list, entries, facet) {
 /* ---- overview ---- */
 
 function tellStanding() {
-  const all = collection.films.length;
+  const all = collection.files.length;
   const states = Object.entries(STATES).map(([name, colour]) => [name, row(name), colour]);
-  const ages = Object.entries(AGES).map(([name, [colour]]) => [name, collection.films.filter((file) => file.age === name).length, colour]);
+  const ages = Object.entries(AGES).map(([name, [colour]]) => [name, collection.files.filter((file) => file.age === name).length, colour]);
   $("ring").replaceChildren(...face(), ...slices(RADIUS, states, 7, "state"), ...slices(136, ages, 4, "age"));
   $("ring").setAttribute("aria-label", states.filter(([, count]) => count).map(([name, count]) => `${count} ${name}`).join(", "));
   $("healthy").textContent = number.format(row("healthy"));
   $("healthy-of").textContent = `of ${files(all)} healthy`;
-  const copies = collection.films.filter((file) => file.copy).length;
+  const copies = collection.files.filter((file) => file.copy).length;
   legend($("states"), [...states, [COPY, copies, "transparent"]], "state");
   legend($("ages"), ages, "age");
 }
@@ -222,7 +222,7 @@ function tellNeeds() {
   const entry = (mark, key, title, text, click) => el("li", {},
     el("button", { type: "button", class: "entry", "data-key": key, click }, sign(mark), el("strong", {}, title), el("small", {}, text)));
   const entries = found.slice(0, LISTED).map((finding) => {
-    const name = nameOf(finding.film);
+    const name = nameOf(finding.file);
     return entry(finding.mark, name, name.slice(name.lastIndexOf("/") + 1), finding.finding, () => openFile(name));
   });
   if (found.length > LISTED) {
@@ -235,7 +235,7 @@ function tellNeeds() {
       "Repaired or with chapters, beside the originals", () => only("state", COPY)));
   }
   if (!entries.length) {
-    const none = row("not checked") === collection.films.length;
+    const none = row("not checked") === collection.files.length;
     entries.push(el("li", { class: "entry" }, sign(none ? "plain" : "healthy"),
       el("strong", {}, none ? "Nothing known yet" : "Nothing"),
       el("small", {}, none ? "No video file has been checked" : "No damage found in what was checked")));
@@ -282,7 +282,7 @@ function tellRuns() {
 }
 
 function tellNext() {
-  const all = collection.films.length;
+  const all = collection.files.length;
   let why = "";
   let text = "";
   if (row("not checked") === all) {
@@ -303,8 +303,8 @@ function tellNext() {
 
   const { full_check: full, old_originals: old } = collection;
   const said = [];
-  if (full.films) {
-    let left = `${files(full.films)} (${size(full.bytes)}) still to check in full`;
+  if (full.files) {
+    let left = `${files(full.files)} (${size(full.bytes)}) still to check in full`;
     if (full.seconds !== null) left += `, about ${span(full.seconds)}`;
     if (full.runs !== null) left += ` or ${counted(full.runs, "run", "runs")}`;
     said.push(`${left}.`);
@@ -326,7 +326,7 @@ function passes(file, except) {
 
 /** Each option tells how many files it would show with the other filters as they are. */
 function tellFacets() {
-  const types = [...new Set(collection.films.map((file) => file.type))].sort();
+  const types = [...new Set(collection.files.map((file) => file.type))].sort();
   const groups = [
     ["state", "State", [...Object.entries(STATES), [COPY, "transparent"]]],
     ["age", "Last checked", Object.entries(AGES).map(([name, [colour]]) => [name, colour])],
@@ -335,7 +335,7 @@ function tellFacets() {
   $("facets").replaceChildren(...groups.flatMap(([facet, title, options]) => {
     const has = new Map();
     const counts = new Map();
-    for (const file of collection.films) {
+    for (const file of collection.files) {
       const fits = passes(file, facet);
       for (const value of valuesOf(file, facet)) {
         has.set(value, true);
@@ -373,14 +373,14 @@ function drawRows(count) {
 }
 
 function tellFiles(keep) {
-  listed = collection.films.filter((file) => passes(file));
+  listed = collection.files.filter((file) => passes(file));
   const drawn = keep ? Math.max(PIECE, $("rows").children.length) : PIECE;
   $("rows").replaceChildren();
   drawRows(drawn);
   markChosen();
   const filtered = chosen.query || FACETS.some((facet) => chosen[facet].size);
   $("none").hidden = listed.length > 0;
-  $("shown").textContent = filtered ? `${number.format(listed.length)} of ${files(collection.films.length)}` : files(listed.length);
+  $("shown").textContent = filtered ? `${number.format(listed.length)} of ${files(collection.files.length)}` : files(listed.length);
   $("clear").hidden = !filtered;
 }
 
@@ -405,10 +405,10 @@ const moment = (at) => (Number.isNaN(Date.parse(at)) ? at : `${day(at)}, ${clock
 const DID = { check: "Checked", review: "Copy accepted", undo: "Change taken back", chapters: "Chapters written", repair: "Repaired" };
 
 /** What the sidecar holds, for a person: the newest first where there is an order. */
-function sidecarParts({ film = {}, facts: known = {}, health = {}, chapters, repair, undo = [], history = [] }, path) {
-  const size_ = typeof film.size === "number" ? size(film.size) : undefined;
+function sidecarParts({ file = {}, facts: known = {}, health = {}, chapters, repair, undo = [], history = [] }, path) {
+  const size_ = typeof file.size === "number" ? size(file.size) : undefined;
   const picture = known.codec && [known.codec, known.width && `${known.width} × ${known.height}`].filter(Boolean).join(", ");
-  const sum = film.checksum;
+  const sum = file.checksum;
   const changes = [
     chapters && ["Chapters", `${moment(chapters.at)}${chapters.marks ? `, ${counted(chapters.marks, "mark", "marks")}` : ""}`],
     repair && ["Repair", `${moment(repair.at)}${repair.recipes?.length ? `, ${repair.recipes.join(", ")}` : ""}`],
@@ -421,7 +421,7 @@ function sidecarParts({ film = {}, facts: known = {}, health = {}, chapters, rep
       ["Subtitles", known.subtitles === undefined ? undefined : counted(known.subtitles, "track", "tracks")],
       ["Chapters", known.chapters],
       ["Size", size_],
-      ["Modified", film.mtime && moment(film.mtime)],
+      ["Modified", file.mtime && moment(file.mtime)],
       ["Not readable", known.error],
     ]),
     ...facts("Last check", [
@@ -459,7 +459,7 @@ async function tellDetail() {
   told = file;
   let parts;
   try {
-    const answer = await ask(`/api/film?path=${encodeURIComponent(file)}`);
+    const answer = await ask(`/api/file?path=${encodeURIComponent(file)}`);
     // Nothing new: whoever reads or selects something there is not disturbed.
     const as = JSON.stringify([file, answer]);
     if (told !== file || as === toldAs) return;
@@ -472,7 +472,7 @@ async function tellDetail() {
     const step = next?.replace(/  \([^()]*\)$/, "");
     if (step) parts.push(el("p", { class: "why" }, "Next step"), command(step));
     if (sidecar) {
-      if (collection.films.find((one) => one.name === file)?.state === "changed since the check") {
+      if (collection.files.find((one) => one.name === file)?.state === "changed since the check") {
         parts.push(el("p", { class: "why" }, "The file has changed since. This is what reel knew before:"));
       }
       parts.push(...sidecarParts(sidecar, path));
@@ -506,7 +506,7 @@ let drawn = {};
 function show(fresh = false) {
   const before = drawn;
   drawn = chosen;
-  const some = collection.films.length > 0;
+  const some = collection.files.length > 0;
   $("reading").hidden = true;
   $("views").hidden = !some;
   $("nothing").hidden = some;

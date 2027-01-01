@@ -1912,7 +1912,10 @@ mod tests {
             .collect();
         times.sort();
         let median = times[times.len() / 2];
-        println!("probe of the film: median {median:?}, best {:?}", times[0]);
+        println!(
+            "probe of the video file: median {median:?}, best {:?}",
+            times[0]
+        );
         assert!(median.as_micros() <= 1_600, "median {median:?}");
 
         let movie = Movie::read(path).unwrap();

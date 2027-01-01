@@ -51,11 +51,11 @@ It is then `dist/reel-x86_64-linux`.
 
 To update, run the install command again. A reel that is running at that moment, for example
 from a timer, finishes with its old file; the next start takes the new one. If the new version finds more
-than the old one, `reel run` checks the films again
-([why](check-levels.md#when-a-film-is-due-again)).
+than the old one, `reel run` checks the video files again
+([why](check-levels.md#when-a-video-file-is-due-again)).
 
 To remove reel, delete the binary: `sudo rm /usr/local/bin/reel`. The sidecars and `.reel/` in your
 collection stay.
 
-Next: [How to check a folder of new films](check-new-films.md) or
+Next: [How to check a folder of new video files](check-new-video-files.md) or
 [How to have reel check every night](check-every-night.md).

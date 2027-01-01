@@ -15,42 +15,42 @@
   <a href="docs/user/install-reel.md">Installation</a>
 </p>
 
-reel fully checks films in H.264 and HEVC with sound in AAC. Other tracks, such as AC-3 or DTS, it
+reel fully checks video files in H.264 and HEVC with sound in AAC. Other tracks, such as AC-3 or DTS, it
 openly calls `not fully checked` instead of healthy. reel does not replace a backup: it finds the
-damage, and the intact film comes back from your backup. It can only mend the wrapping of a film,
+damage, and the intact video file comes back from your backup. It can only mend the wrapping of a video file,
 not broken pictures.
 
 ## Why reel
 
 Files break silently. A bit flips on the disk, size and date stay the same, and nobody notices until
-somebody watches the film. By then the backup has often taken over the damage.
+somebody watches the video file. By then the backup has often taken over the damage.
 
-Media servers play films and backups copy them; whether a film is still intact is not their job.
-ffmpeg can check a film, but for a collection you would need a script of your own that knows what has
+Media servers play video files and backups copy them; whether a video file is still intact is not their job.
+ffmpeg can check a video file, but for a collection you would need a script of your own that knows what has
 been checked, what has changed, what is new and what is due tonight. That is what reel does.
 
 - **Simple.** `reel run` does what is due. `reel status` says how things stand and what to do next, and
   `reel browser` shows it as a page.
-- **Remembers.** What reel knows about a film is in a small text file beside it, `film.mp4.reel`. There
+- **Remembers.** What reel knows about a video file is in a small text file beside it, `video.mp4.reel`. There
   is no database and no service.
 - **Stays out of the way.** A run takes the time you give it, at low priority, and the next run goes on
   where it ended.
-- **Careful.** Picture and sound stay untouched when reel writes chapters into a film, and `reel undo`
+- **Careful.** Picture and sound stay untouched when reel writes chapters into a video file, and `reel undo`
   takes a change in the original back. Repairs wait as a copy until you say yes. A copy you accept with
-  `reel review` replaces the film for good.
+  `reel review` replaces the video file for good.
 - **One binary.** reel reads containers and bitstreams itself, in Rust. It needs neither `ffmpeg` nor
   `ffprobe`.
 
 ## Try it
 
 ```bash
-reel run --dry-run /path/to/films   # what would happen; writes nothing
-reel run /path/to/films             # check, heal, write chapters
-reel status /path/to/films          # how the collection stands; reads no film
-reel browser /path/to/films         # the same as a page in the browser; changes nothing
+reel run --dry-run /path/to/videos   # what would happen; writes nothing
+reel run /path/to/videos             # check, heal, write chapters
+reel status /path/to/videos          # how the collection stands; reads no video file
+reel browser /path/to/videos         # the same as a page in the browser; changes nothing
 ```
 
-By default, `reel run` writes chapters, a mark every five minutes, into healthy films that have none.
+By default, `reel run` writes chapters, a mark every five minutes, into healthy video files that have none.
 `--chapters copy` puts them into a copy instead, `--chapters off` leaves them out.
 
 Without further options reel looks for `.mp4` only; `--ext mp4 --ext mkv` names others.

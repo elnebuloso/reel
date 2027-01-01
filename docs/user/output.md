@@ -21,14 +21,14 @@ summary with at most one next step.
 ```
 ✓ a.mp4  healthy (structure check, facts, new sidecar)
 ✗ b.mp4  [h264] Invalid NAL unit size (2147483647 > 3061).
-✓ Checked 2 films (structure) in 0.4 s
+✓ Checked 2 video files (structure) in 0.4 s
 
   ✗ new findings         1
   → sidecars created     2
   ✓ checked (structure)  1
   ✓ facts read           1
 
-Next: reel repair /srv/films  (1 new finding)
+Next: reel repair /srv/videos  (1 new finding)
 ```
 
 And if there is nothing to report, one line:
@@ -37,13 +37,13 @@ And if there is nothing to report, one line:
 ✓ All healthy. Nothing to do.
 ```
 
-A film with picture or sound tracks in a codec reel cannot check does not count as healthy but in a line of its
-own, here beside a healthy film:
+A video file with picture or sound tracks in a codec reel cannot check does not count as healthy but in a line of
+its own, here beside a healthy video file:
 
 ```
 ⚠ a.mp4  not fully checked (structure check, facts, new sidecar) · reel cannot check track 1 (audio, ac3)
 ✓ d.mp4  healthy (structure check, facts, new sidecar)
-✓ Checked 2 films (structure) in 0.1 s
+✓ Checked 2 video files (structure) in 0.1 s
 
   → sidecars created     2
   ✓ checked (structure)  1
@@ -59,14 +59,14 @@ This is not a finding and does not change the exit code; what is behind it is un
 
 ## Progress
 
-During a run the terminal shows on stderr what reel is working on. Every film that `check` or `run` begins to
+During a run the terminal shows on stderr what reel is working on. Every video file that `check` or `run` begins to
 read gets a line with time, size and step, which stays. Below it is a display that is redrawn every half second
 and disappears at the end:
 
-- at the top the number of films, running time, bytes read, time left and, if there is one, the end of the
+- at the top the number of video files, running time, bytes read, time left and, if there is one, the end of the
   budget,
-- below that, for each film in progress, its step (`full check`, `structure check`, `bitrot check`, `checksum`,
-  `facts`, in `run` also `chapters` or `repair`), how far it is and since when.
+- below that, for each video file in progress, its step (`full check`, `structure check`, `bitrot check`,
+  `checksum`, `facts`, in `run` also `chapters` or `repair`), how far it is and since when.
 
 ```
 12:00:05 ▶ Big Buck Bunny (2008)/Big Buck Bunny (2008).mp4 · 5.00 GB · full check
@@ -76,14 +76,14 @@ and disappears at the end:
     Big Buck Bunny (2008)/Big Buck Bunny (2008).mp4  full check   38 %  1.90 GB/5.00 GB  since 12:00:05 · 15 min 10 s
 ```
 
-The time left is calculated from the bytes read and appears as soon as the first ones are. A film's line ends
+The time left is calculated from the bytes read and appears as soon as the first ones are. A video file's line ends
 with the duration and pace of the check.
 
 ## Without a terminal
 
-On a terminal a film's line appears as soon as the film is done. Without one, in cron, in a pipe or in a file,
-the lines come in the order as if one film ran after the other, without colour and without the progress display.
-Before the result of each film reel works on, there is a line with its start:
+On a terminal a video file's line appears as soon as the video file is done. Without one, in cron, in a pipe or in a
+file, the lines come in the order as if one video file ran after the other, without colour and without the progress
+display. Before the result of each video file reel works on, there is a line with its start:
 
 ```
 2026-12-23T12:00:05+01:00 → Sintel (2010)/Sintel (2010).mp4  started · 3.30 GB · full check
@@ -92,7 +92,7 @@ Before the result of each film reel works on, there is a line with its start:
 
 ## Options
 
-- `-v` also names the films there was nothing to do for; without it the summary only counts them.
+- `-v` also names the video files there was nothing to do for; without it the summary only counts them.
 - `-q` reports only warnings and errors.
 - `--color auto|always|never` applies to every command. `auto` colours only a terminal, and not if `NO_COLOR` is
   set. To page through the output in colour: `reel check PATH --color always | less -R`.

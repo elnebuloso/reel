@@ -116,7 +116,7 @@ mod tests {
     #[test]
     fn the_checksum_before_a_change_comes_through_a_patch_across_two_reads() {
         let root = crate::collection::tests::scratch("checksum_both");
-        let path = root.join("film");
+        let path = root.join("video file");
         let before: Vec<u8> = (0..3u32 << 20).map(|at| (at % 251) as u8).collect();
         let mut after = before.clone();
         let at = (1 << 20) - 3;

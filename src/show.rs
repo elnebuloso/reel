@@ -92,7 +92,7 @@ impl Told {
         self.say(Mark::Waiting, format!("not checked · {why}"));
         self.row = Some((Mark::Waiting, "not checked".into(), 1));
         self.next = Some(format!(
-            "reel check {}  (records the film in its sidecar)",
+            "reel check {}  (records the video file in its sidecar)",
             folder(video)
         ));
     }
@@ -118,7 +118,10 @@ where
             trouble: Trouble::Missing,
             ..
         } => {
-            told.not_checked(video, "no sidecar yet, reel has never checked this film");
+            told.not_checked(
+                video,
+                "no sidecar yet, reel has never checked this video file",
+            );
             return told;
         }
         Looked::Empty {
@@ -129,7 +132,7 @@ where
             let broken = sidecar::broken_path(&sidecar::path_for(video));
             let name = broken.file_name().unwrap_or_default().to_string_lossy();
             told.detail(format!(
-                "reel check sets it aside as {name} and checks the film anew"
+                "reel check sets it aside as {name} and checks the video file anew"
             ));
             return told;
         }
@@ -180,7 +183,9 @@ pub fn condition<'a>(data: &'a Value, facts: &Facts) -> Condition<'a> {
         Some(why) => return Condition::NotChecked(why),
         None => false,
     };
-    let health = data.get(HEALTH).expect("the entry describes the film");
+    let health = data
+        .get(HEALTH)
+        .expect("the entry describes the video file");
     if let Some(Value::Str(error)) = health.get("error") {
         return Condition::Damaged {
             first: error,
@@ -217,7 +222,9 @@ fn state(
         told.not_checked(video, why);
         return;
     }
-    let health = data.get(HEALTH).expect("the entry describes the film");
+    let health = data
+        .get(HEALTH)
+        .expect("the entry describes the video file");
     let level = checked_at(health).unwrap_or("?");
     let mut checked = format!("{level} check {}", when(health.get("at")));
     let outdated = matches!(
@@ -226,7 +233,7 @@ fn state(
     );
     if outdated {
         told.next = Some(format!(
-            "reel check --level full {}  (checks the film anew)",
+            "reel check --level full {}  (checks the video file anew)",
             folder(video)
         ));
     }
@@ -299,7 +306,7 @@ fn state(
 /// What the film is: length, picture, size, tracks, and since when its content is known.
 fn film(told: &mut Told, data: &Value, facts: &Facts, when: &dyn Fn(Option<&Value>) -> String) {
     told.say(Mark::Plain, "");
-    told.say(Mark::Plain, "Film");
+    told.say(Mark::Plain, "Video file");
     let entry = data.get(FACTS);
     let int = |name: &str| match entry.and_then(|entry| entry.get(name)) {
         Some(Value::Int(value)) => Some(*value),
@@ -549,15 +556,15 @@ mod tests {
     use crate::verify::Said;
     use chrono::Utc;
 
-    const FILM_BLOCK: &str = "\
+    const FILE_BLOCK: &str = "\
 reel: 1
-film:
+file:
   size: 1354714098
   mtime: '2026-12-22T15:24:20Z'
 ";
 
     /// A healthy film with chapters written into it, then mended, so two ways back stand. It goes
-    /// on from `FILM_BLOCK`, inside `film`.
+    /// on from `FILE_BLOCK`, inside `file`.
     const CHANGED: &str = "  checksum:
     algorithm: xxh3-128
     value: 0123456789abcdef0123456789abcdef
@@ -622,13 +629,13 @@ history:
 
     #[test]
     fn a_changed_film_tells_its_state_facts_changes_and_ways_back_with_the_next_undo_last() {
-        let (lines, row, next) = shown(&found(&format!("{FILM_BLOCK}{CHANGED}")));
+        let (lines, row, next) = shown(&found(&format!("{FILE_BLOCK}{CHANGED}")));
         assert_eq!(
             lines,
             [
                 "Healthy healthy · full check 2026-12-23 10:00",
                 "Plain ",
-                "Plain Film",
+                "Plain Video file",
                 "Plain   1 h 17 min · h264 1280×720 · 1.35 GB",
                 "Plain   1 audio track · 0 subtitle tracks · 16 chapters",
                 "Plain   checksum since 2026-12-23 10:00 · a bitrot check compares it",
@@ -653,7 +660,7 @@ history:
     fn a_finding_tells_each_message_and_leads_to_repair_only_where_a_recipe_fits() {
         let damaged = |text: &str| {
             found(&format!(
-                "{FILM_BLOCK}health:\n  at: '2026-12-23T10:00:00Z'\n  version: 3\n  level: quick\n  error: bent\n  messages:\n  - count: 3\n    text: '{text}'\n"
+                "{FILE_BLOCK}health:\n  at: '2026-12-23T10:00:00Z'\n  version: 3\n  level: quick\n  error: bent\n  messages:\n  - count: 3\n    text: '{text}'\n"
             ))
         };
         let (lines, row, next) = shown(&damaged("[mjpeg] EOI missing, emulating"));
@@ -683,10 +690,10 @@ history:
     fn a_check_of_an_older_reel_is_told_with_its_finding_and_leads_to_a_full_check() {
         let older = |more: &str| {
             found(&format!(
-                "{FILM_BLOCK}health:\n  at: '2026-12-23T10:00:00Z'\n  version: 1\n  level: full\n{more}"
+                "{FILE_BLOCK}health:\n  at: '2026-12-23T10:00:00Z'\n  version: 1\n  level: full\n{more}"
             ))
         };
-        let again = "reel check --level full /films/Film  (checks the film anew)";
+        let again = "reel check --level full /films/Film  (checks the video file anew)";
         let (lines, row, next) = shown(&older(""));
         assert_eq!(
             lines[0],
@@ -723,12 +730,12 @@ history:
         let (lines, row, next) = shown(&empty(Trouble::Missing, "no sidecar yet"));
         assert_eq!(
             lines,
-            ["Waiting not checked · no sidecar yet, reel has never checked this film"]
+            ["Waiting not checked · no sidecar yet, reel has never checked this video file"]
         );
         assert_eq!(row, Some((Mark::Waiting, "not checked".into(), 1)));
         assert_eq!(
             next.as_deref(),
-            Some("reel check /films/Film  (records the film in its sidecar)")
+            Some("reel check /films/Film  (records the video file in its sidecar)")
         );
 
         let (lines, _, next) = shown(&empty(Trouble::Broken, "no reel key"));
@@ -736,7 +743,7 @@ history:
             lines,
             [
                 "Waiting not checked · the sidecar is broken: no reel key",
-                "Plain   reel check sets it aside as a.mp4.reel.broken and checks the film anew",
+                "Plain   reel check sets it aside as a.mp4.reel.broken and checks the video file anew",
             ]
         );
         assert!(next.is_some());
@@ -750,7 +757,7 @@ history:
     #[test]
     fn a_film_changed_since_its_check_is_not_checked_and_its_old_facts_are_not_told() {
         let (lines, row, _) = shown(&found(&format!(
-            "reel: 1\nfilm:\n  size: 7\n  mtime: '2026-12-22T15:24:20Z'\n{}",
+            "reel: 1\nfile:\n  size: 7\n  mtime: '2026-12-22T15:24:20Z'\n{}",
             &CHANGED[CHANGED.find("facts:").unwrap()..]
         )));
         assert_eq!(

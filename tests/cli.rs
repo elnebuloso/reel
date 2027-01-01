@@ -233,7 +233,7 @@ fn show_tells_each_complaint_with_its_time_and_track_and_writes_nothing() {
     assert_eq!(
         said(&result),
         [
-            "! not checked · no sidecar yet, reel has never checked this film",
+            "! not checked · no sidecar yet, reel has never checked this video file",
             "",
             "Full check now",
             "✗ track 0 (video, h264)",
@@ -245,7 +245,7 @@ fn show_tells_each_complaint_with_its_time_and_track_and_writes_nothing() {
             "  ✗ complaints   2",
             "",
             &format!(
-                "Next: reel check {}  (records the film in its sidecar)",
+                "Next: reel check {}  (records the video file in its sidecar)",
                 folder.display()
             ),
         ]
@@ -287,10 +287,10 @@ fn show_tells_a_damaged_film_from_its_sidecar_and_with_no_check_does_not_read_th
             "✗ damaged · full check WHEN",
             "     1×  [h264] error while decoding MB 2 6, bytestream 256",
             "     1×  [vist#0:0/h264] corrupt decoded frame",
-            "  no repair: the picture itself is damaged, only a fresh copy of the film helps: \
+            "  no repair: the picture itself is damaged, only a fresh copy of the video file helps: \
              [h264] error while decoding MB 2 6, bytestream 256",
             "",
-            "Film",
+            "Video file",
             "  19.6 kB",
             "  no facts entry yet",
             "  no checksum yet · a structure or full check takes one",
@@ -320,7 +320,7 @@ fn show_with_no_check_of_a_healthy_film_tells_its_facts_and_that_nothing_is_to_d
         [
             "✓ healthy · structure check WHEN",
             "",
-            "Film",
+            "Video file",
             "  1.0 s · h264 320×180 · 19.6 kB",
             "  0 audio tracks · 0 subtitle tracks · 0 chapters",
             "  checksum since WHEN · a bitrot check compares it",
@@ -350,7 +350,7 @@ fn check_gives_an_intact_film_its_sidecar_and_leaves_it_alone_the_next_time() {
         said(&first),
         [
             "✓ Film/a.mp4  healthy (structure check, facts, new sidecar)",
-            "✓ Checked 1 film (structure) in T",
+            "✓ Checked 1 video file (structure) in T",
             "",
             "  → sidecars created     1",
             "  ✓ checked (structure)  1",
@@ -364,7 +364,7 @@ fn check_gives_an_intact_film_its_sidecar_and_leaves_it_alone_the_next_time() {
     assert_eq!(
         steady(&sidecar(&video)),
         format!(
-            "reel: 1\nfilm:\n  size: 19565\n  mtime: '{mtime}'\n  checksum:\n    \
+            "reel: 1\nfile:\n  size: 19565\n  mtime: '{mtime}'\n  checksum:\n    \
              algorithm: xxh3-128\n    value: bcc66d440f4cdcb06f3348705642b7b6\nfacts:\n  version: 1\n{tool}  \
              duration: 1\n  codec: h264\n  width: 320\n  height: 180\n  audio: 0\n  \
              subtitles: 0\n  chapters: 0\nhealth:\n  version: 3\n{tool}  level: structure\n\
@@ -409,7 +409,7 @@ fn a_cut_off_film_is_a_finding_that_ends_the_chain_and_stands() {
     assert_eq!(
         lines[1..],
         [
-            "✓ Checked 1 film (structure) in T",
+            "✓ Checked 1 video file (structure) in T",
             "",
             "  ✗ new findings      1",
             "  → sidecars created  1",
@@ -424,7 +424,7 @@ fn a_cut_off_film_is_a_finding_that_ends_the_chain_and_stands() {
         said(&second),
         [
             "· a.mp4  has a finding",
-            "✓ Checked 1 film (structure) in T",
+            "✓ Checked 1 video file (structure) in T",
             "",
             "  ✗ known findings  1",
             "",
@@ -475,13 +475,13 @@ fn a_dry_run_writes_nothing_and_counts_what_lies_ahead() {
         [
             "→ a.mp4.reel  would be created",
             "→ b.mp4  would do: structure check, facts",
-            "→ gone.mp4.reel  the film is gone, sidecar would be removed",
-            "✓ Would check 2 films (structure) in T",
+            "→ gone.mp4.reel  the video file is gone, sidecar would be removed",
+            "✓ Would check 2 video files (structure) in T",
             "",
-            "  → sidecars to create              1",
-            "  → sidecars to remove (film gone)  1",
-            "  → to check (structure)            1",
-            "  → facts to read                   1",
+            "  → sidecars to create                    1",
+            "  → sidecars to remove (video file gone)  1",
+            "  → to check (structure)                  1",
+            "  → facts to read                         1",
             "",
             &format!("Next: reel check {}  (to write it)", folder.display()),
         ]
@@ -502,10 +502,10 @@ fn the_sidecar_of_a_film_that_has_gone_is_taken_away() {
     assert_eq!(
         said(&result),
         [
-            "→ gone.mp4.reel  the film is gone, sidecar removed",
-            "✓ Checked 0 films (structure) in T",
+            "→ gone.mp4.reel  the video file is gone, sidecar removed",
+            "✓ Checked 0 video files (structure) in T",
             "",
-            "  → sidecars removed (film gone)  1",
+            "  → sidecars removed (video file gone)  1",
             "",
             "✓ All healthy. Nothing to do.",
         ]
@@ -540,7 +540,7 @@ fn a_sidecar_that_cannot_be_written_stops_the_run_and_still_tells_the_tally() {
 fn a_sidecar_of_a_newer_format_is_a_finding_left_as_it_is_and_the_run_goes_on() {
     let folder = scratch("foreign");
     fs::write(folder.join("a.mp4"), film_bytes("one-second.mp4")).unwrap();
-    let newer = "reel: 2\nfilm:\n  size: 1\nwhatever: [1, 2]\n";
+    let newer = "reel: 2\nfile:\n  size: 1\nwhatever: [1, 2]\n";
     fs::write(folder.join("a.mp4.reel"), newer).unwrap();
     fs::write(folder.join("b.mp4"), film_bytes("one-second.mp4")).unwrap();
 
@@ -554,7 +554,7 @@ fn a_sidecar_of_a_newer_format_is_a_finding_left_as_it_is_and_the_run_goes_on() 
         [
             "✗ a.mp4.reel  written by a newer reel – update reel".to_string(),
             "✓ b.mp4  healthy (structure check, facts, new sidecar)".to_string(),
-            "✓ Checked 2 films (structure) in T".to_string(),
+            "✓ Checked 2 video files (structure) in T".to_string(),
             String::new(),
             "  ✗ new findings         1".to_string(),
             "  → sidecars created     1".to_string(),
@@ -608,7 +608,7 @@ fn a_full_check_makes_a_structure_entry_full_and_a_structure_check_leaves_a_full
         said(&deep),
         [
             "✓ a.mp4  healthy (full check)",
-            "✓ Checked 1 film (full) in T",
+            "✓ Checked 1 video file (full) in T",
             "",
             "  ✓ checked (full)  1",
             "",
@@ -692,7 +692,7 @@ fn check_speaks_in_symbols_without_colour_and_without_a_progress_line_off_a_term
         [
             "✓ a.mp4  healthy (structure check, facts, new sidecar)".to_string(),
             "✗ b.mp4  [h264] Invalid NAL unit size (2147483647 > 3061).".to_string(),
-            "✓ Checked 2 films (structure) in T".to_string(),
+            "✓ Checked 2 video files (structure) in T".to_string(),
             String::new(),
             "  ✗ new findings         1".to_string(),
             "  → sidecars created     2".to_string(),
@@ -709,7 +709,7 @@ fn check_speaks_in_symbols_without_colour_and_without_a_progress_line_off_a_term
     assert_eq!(
         said(&again),
         [
-            "✓ Checked 2 films (structure) in T",
+            "✓ Checked 2 video files (structure) in T",
             "",
             "  · unchanged       1",
             "  ✗ known findings  1",
@@ -734,7 +734,7 @@ fn check_colours_when_asked_to_even_off_a_terminal() {
         [
             "\x1b[32m✓\x1b[0m a.mp4  healthy (structure check, facts, new sidecar)".to_string(),
             "\x1b[31m✗ b.mp4  [h264] Invalid NAL unit size (2147483647 > 3061).\x1b[0m".to_string(),
-            "\x1b[32m✓\x1b[0m Checked 2 films (structure) in T".to_string(),
+            "\x1b[32m✓\x1b[0m Checked 2 video files (structure) in T".to_string(),
             String::new(),
             "  \x1b[31m✗ new findings         1\x1b[0m".to_string(),
             "  \x1b[34m→\x1b[0m sidecars created     2".to_string(),
@@ -794,7 +794,7 @@ fn sidecar_of_ffmpeg(video: &Path) -> String {
     let size = fs::metadata(video).unwrap().len();
     let mtime = sidecar_mtime(video);
     format!(
-        "reel: 1\nfilm:\n  size: {size}\n  mtime: '{mtime}'\nfacts:\n  \
+        "reel: 1\nfile:\n  size: {size}\n  mtime: '{mtime}'\nfacts:\n  \
          at: '2026-12-22T15:33:36Z'\n  version: 1\n  tool: ffprobe 6.1.1\n  duration: 1\n  \
          codec: h264\n  width: 320\n  height: 180\n  audio: 0\n  subtitles: 0\n  chapters: 1\n\
          health:\n  at: '2026-12-22T15:29:30Z'\n  version: 3\n  tool: ffmpeg 6.1.1\n  \
@@ -843,7 +843,7 @@ fn a_sidecar_without_its_format_is_set_aside_and_the_film_measured_anew() {
     let folder = scratch("broken");
     let video = folder.join("a.mp4");
     fs::write(&video, film_bytes("one-second-of-motion.mp4")).unwrap();
-    fs::write(folder.join("a.mp4.reel"), "film: {}\n").unwrap();
+    fs::write(folder.join("a.mp4.reel"), "file: {}\n").unwrap();
 
     let result = check(&folder, &[]);
 
@@ -857,7 +857,7 @@ fn a_sidecar_without_its_format_is_set_aside_and_the_film_measured_anew() {
     );
     assert_eq!(
         fs::read_to_string(folder.join("a.mp4.reel.broken")).unwrap(),
-        "film: {}\n"
+        "file: {}\n"
     );
     assert!(sidecar(&video).contains("facts:"));
 }
@@ -877,7 +877,7 @@ fn a_waiting_copy_is_measured_beside_its_film_and_counts_as_no_film() {
         [
             "✓ a.mp4  healthy (structure check, facts, new sidecar)",
             "✓ .chapters/a.mp4  healthy (structure check, facts, new sidecar)",
-            "✓ Checked 1 film and 1 waiting copy (structure) in T",
+            "✓ Checked 1 video file and 1 waiting copy (structure) in T",
         ]
     );
     assert!(sidecar(&copy).contains("facts:"));
@@ -912,7 +912,7 @@ fn films_checked_at_once_are_told_in_the_order_of_one_after_the_other() {
     assert_eq!(
         started,
         Some(2),
-        "a film's start is told with its lines, after those before it"
+        "a video file's start is told with its lines, after those before it"
     );
     assert_eq!(
         told[14..17],
@@ -963,7 +963,7 @@ fn chapters_and_repair_name_a_finding_nobody_can_mend_and_never_say_all_healthy(
         assert_eq!(
             said(&result),
             [
-                "✓ Looked at 2 films in T".to_string(),
+                "✓ Looked at 2 video files in T".to_string(),
                 String::new(),
                 "  · left alone      1".to_string(),
                 "  ✗ known findings  1".to_string(),
@@ -998,13 +998,17 @@ fn a_changed_check_reads_no_film_and_names_those_changed_or_new() {
         [
             "! b.mp4  changed since its last check",
             "! c.mp4  not checked yet",
-            "✓ Checked 3 films (changed) in T",
+            "✓ Checked 3 video files (changed) in T",
             "",
             "  → sidecars created             1",
             "  ! changed or new, not checked  2",
             "  · unchanged                    1",
             "",
-            format!("Next: reel check {}  (2 films to check)", folder.display()).as_str(),
+            format!(
+                "Next: reel check {}  (2 video files to check)",
+                folder.display()
+            )
+            .as_str(),
         ]
     );
     assert_eq!(sidecar(&rewritten), before);
@@ -1063,7 +1067,7 @@ fn a_bitrot_check_finds_content_changed_behind_the_same_size_and_mtime() {
             "✓ c.mp4  checksum taken, guarded against bitrot from now on".to_string(),
             format!("✗ a.mp4  {rot}"),
             "✓ b.mp4  healthy (bitrot check)".to_string(),
-            "✓ Checked 3 films (bitrot) in T".to_string(),
+            "✓ Checked 3 video files (bitrot) in T".to_string(),
             "".to_string(),
             "  ✗ new findings      1".to_string(),
             "  ✓ checked (bitrot)  2".to_string(),
@@ -1133,10 +1137,10 @@ fn a_budget_ends_the_run_between_two_films_and_the_next_run_goes_on_where_it_end
     assert_eq!(
         said(&first),
         [
-            "· budget 1 min 0 s (option) · 2 films due",
+            "· budget 1 min 0 s (option) · 2 video files due",
             "✓ a.mp4  healthy (full check, facts, new sidecar)",
-            "· budget 1 min 0 s (option) reached · 1 film still due – the next run goes on",
-            "✓ Checked 3 films (full) in T",
+            "· budget 1 min 0 s (option) reached · 1 video file still due – the next run goes on",
+            "✓ Checked 3 video files (full) in T",
             "",
             "  → sidecars created                  1",
             "  ✓ checked (full)                    1",
@@ -1144,7 +1148,7 @@ fn a_budget_ends_the_run_between_two_films_and_the_next_run_goes_on_where_it_end
             "  · still due – the next run goes on  1",
             "  · unchanged                         1",
             "",
-            &format!("Next: reel check --level full {path}  (1 film still due)"),
+            &format!("Next: reel check --level full {path}  (1 video file still due)"),
         ]
     );
     assert!(!folder.join("b.mp4.reel").exists());
@@ -1154,7 +1158,7 @@ fn a_budget_ends_the_run_between_two_films_and_the_next_run_goes_on_where_it_end
     assert_eq!(
         said(&second)[..2],
         [
-            "· budget 1 min 0 s (option) · 1 film due",
+            "· budget 1 min 0 s (option) · 1 video file due",
             "✓ b.mp4  healthy (full check, facts, new sidecar)",
         ]
     );
@@ -1195,7 +1199,7 @@ fn a_shallower_check_due_again_leaves_the_deeper_entry_and_status_agrees_with_th
     assert_eq!(
         text.split("history:").next(),
         old.split("history:").next(),
-        "film, facts and the full health entry stay: {text}"
+        "video file, facts and the full health entry stay: {text}"
     );
     assert!(
         steady(&text).ends_with("  level: full\n  did: check\n  level: structure\n"),
@@ -1223,7 +1227,7 @@ fn check_takes_its_level_from_the_config_of_the_collection_and_the_option_goes_b
 
     let by_config = check(&inside, &[]);
     assert!(by_config.status.success());
-    assert!(said(&by_config).contains(&"✓ Checked 1 film (full) in T".to_string()));
+    assert!(said(&by_config).contains(&"✓ Checked 1 video file (full) in T".to_string()));
     assert!(steady(&sidecar(&video)).contains("  level: full\nhistory:\n"));
 }
 
@@ -1281,9 +1285,9 @@ fn repair_in_place_puts_the_checked_film_in_the_originals_place_and_keeps_the_ol
             "→ repair=in-place (option) · changes the originals · the old ones wait in \
              .reel/originals/ · the way back: reel undo FILE",
             "→ Film/a.mp4  repair (timescale not set, [mjpeg] EOI missing) written",
-            "✓ structure check of the repaired film without finding · the old original waits in \
+            "✓ structure check of the repaired video file without finding · the old original waits in \
              .reel/originals/Film/a.mp4 (0.0 GB)",
-            "✓ Looked at 1 film in T",
+            "✓ Looked at 1 video file in T",
             "",
             "  → repair written  1",
             "",
@@ -1341,14 +1345,14 @@ fn repair_in_place_puts_the_checked_film_in_the_originals_place_and_keeps_the_ol
              .reel/originals/Film/a.mp4"
                 .to_string(),
             "✓ FILE  byte for byte as before the repair of AT".into(),
-            "! FILE  facts and health went with the repaired film – reel check measures it anew, \
+            "! FILE  facts and health went with the repaired video file – reel check measures it anew, \
              and its old finding comes back"
                 .into(),
             "✓ Looked at the last change to a.mp4 in T".into(),
             "".into(),
             "  → changes taken back  1".into(),
             "".into(),
-            format!("Next: reel check {folder_shown}  (measures the film anew)"),
+            format!("Next: reel check {folder_shown}  (measures the video file anew)"),
         ]
     );
     assert_eq!(
@@ -1369,7 +1373,7 @@ fn repair_in_place_puts_the_checked_film_in_the_originals_place_and_keeps_the_ol
     assert_eq!(
         said(&again),
         [format!(
-            "✗ {film}  no way back: reel keeps none for this film – it changed nothing, or every \
+            "✗ {film}  no way back: reel keeps none for this video file – it changed nothing, or every \
              change was taken back or given up"
         )]
     );
@@ -1402,7 +1406,7 @@ fn repair_follows_the_config_into_the_original_but_a_recipe_outside_it_gets_a_co
                 .to_string(),
             "! Film/a.mp4  [mjpeg] EOI missing is not in in-place-recipes – a copy instead".into(),
             "→ Film/a.mp4  repaired copy: timescale not set, [mjpeg] EOI missing".into(),
-            "✓ Looked at 1 film in T".into(),
+            "✓ Looked at 1 video file in T".into(),
             String::new(),
             "  → copies written instead  1".into(),
             String::new(),
@@ -1458,11 +1462,11 @@ fn chapters_name_a_film_changed_since_its_check_and_send_it_to_check_first() {
                 "! a.mp4  changed since its last check · first: reel check {}",
                 video.display()
             ),
-            "✓ Looked at 1 film in T".into(),
+            "✓ Looked at 1 video file in T".into(),
             String::new(),
             "  ! to check first  1".into(),
             String::new(),
-            format!("Next: reel check {path}  (1 film to check first)"),
+            format!("Next: reel check {path}  (1 video file to check first)"),
         ]
     );
 }
@@ -1482,7 +1486,7 @@ fn chapters_in_the_original_that_do_not_read_back_leave_film_and_sidecar_as_they
             "→ chapters=in-place (option) · changes the originals · the way back: reel undo \
              FILE",
             "✗ a.mp4  the chapters read back are not the ones written – put back as it was",
-            "✓ Looked at 1 film in T",
+            "✓ Looked at 1 video file in T",
             "",
             "  ✗ failed  1",
         ]
@@ -1522,7 +1526,7 @@ fn chapters_follow_the_config_into_the_original_unless_asked_for_a_copy() {
              FILE"
                 .to_string(),
             "→ a.mp4  2 chapters to write".into(),
-            "✓ Looked at 1 film in T".into(),
+            "✓ Looked at 1 video file in T".into(),
             String::new(),
             "  → chapters to write  1".into(),
             String::new(),
@@ -1533,7 +1537,7 @@ fn chapters_follow_the_config_into_the_original_unless_asked_for_a_copy() {
         said(&copied)[..2],
         [
             "→ a.mp4  chapter copy with 2 marks".to_string(),
-            "✓ Looked at 1 film in T".into(),
+            "✓ Looked at 1 video file in T".into(),
         ]
     );
     assert_eq!(
@@ -1578,7 +1582,7 @@ fn status_without_path_tells_the_collection_around_the_folder_and_ends_in_one_ne
     assert_eq!(result.status.code(), Some(1), "{}", stdout(&result));
     let said = said(&result);
     assert!(
-        said[1].starts_with("· 3 films (")
+        said[1].starts_with("· 3 video files (")
             && said[1].ends_with(
                 ") still need a full check · how long shows once reel has timed a full check"
             ),
@@ -1588,7 +1592,7 @@ fn status_without_path_tells_the_collection_around_the_folder_and_ends_in_one_ne
         [&said[..1], &said[2..]].concat(),
         [
             "✗ Film/b.mp4  [h264] Invalid NAL unit size (2147483647 > 3061).",
-            "✓ Read the sidecars of 3 films in T",
+            "✓ Read the sidecars of 3 video files in T",
             "",
             "  ✗ damaged           1",
             "  ! waiting copies    1",
@@ -1598,7 +1602,7 @@ fn status_without_path_tells_the_collection_around_the_folder_and_ends_in_one_ne
             "  ✓ healthy           1",
             "",
             &format!(
-                "Next: reel show {}/Film/b.mp4  (1 film needs you)",
+                "Next: reel show {}/Film/b.mp4  (1 video file needs you)",
                 folder.display()
             ),
         ]
@@ -1616,7 +1620,7 @@ fn status_as_json_is_one_object_without_the_time_in_front() {
     assert_eq!(text.lines().count(), 1, "{text}");
     assert!(
         text.starts_with(concat!(
-            r#"{"headline":"Read the sidecars of 3 films","#,
+            r#"{"headline":"Read the sidecars of 3 video files","#,
             r#""rows":[{"mark":"broken","label":"damaged","count":1},"#,
             r#"{"mark":"waiting","label":"sidecar unusable","count":0},"#,
             r#"{"mark":"waiting","label":"waiting copies","count":1},"#
@@ -1625,8 +1629,8 @@ fn status_as_json_is_one_object_without_the_time_in_front() {
     );
     assert!(
         text.contains(concat!(
-            r#""next":"reel show ./Film/b.mp4  (1 film needs you)","#,
-            r#""findings":[{"film":"./Film/b.mp4","mark":"broken","#,
+            r#""next":"reel show ./Film/b.mp4  (1 video file needs you)","#,
+            r#""findings":[{"file":"./Film/b.mp4","mark":"broken","#,
             r#""finding":"[h264] Invalid NAL unit size (2147483647 > 3061).","at":"#
         )),
         "{text}"
@@ -1708,7 +1712,7 @@ fn browser_serves_the_collection_as_status_tells_it_and_writes_nothing() {
 
     assert!(serving.get("/").starts_with("HTTP/1.1 200 OK\r\n"));
     let collection = serving.get("/api/collection");
-    let film = serving.get("/api/film?path=Film%2Fb.mp4");
+    let film = serving.get("/api/file?path=Film%2Fb.mp4");
 
     // All that status tells comes first, word for word.
     let status = status.trim_end().strip_suffix('}').unwrap();
@@ -1784,7 +1788,7 @@ fn status_counts_films_checked_by_an_older_reel_apart_from_those_never_checked()
     assert_eq!(
         said(&told)[1..],
         [
-            "✓ Read the sidecars of 4 films in T",
+            "✓ Read the sidecars of 4 video files in T",
             "",
             "  ! changed since the check   1",
             "  ! checked by an older reel  1",
@@ -1792,7 +1796,7 @@ fn status_counts_films_checked_by_an_older_reel_apart_from_those_never_checked()
             "  · without chapters          1",
             "  ✓ healthy                   1",
             "",
-            "Next: reel check --level full .  (3 films to check)",
+            "Next: reel check --level full .  (3 video files to check)",
         ]
     );
     let json = stdout(&json);
@@ -1824,18 +1828,18 @@ fn a_finding_of_an_older_reel_keeps_the_film_damaged_until_it_is_checked_again()
     assert!(lines.contains(&"  ✗ damaged  1".to_string()), "{lines:?}");
     assert_eq!(
         lines.last().unwrap(),
-        "Next: reel check --level full .  (1 film to check)"
+        "Next: reel check --level full .  (1 video file to check)"
     );
     assert_eq!(
         said(&changed),
         [
             "! a.mp4  checked by an older reel",
-            "✓ Checked 1 film (changed) in T",
+            "✓ Checked 1 video file (changed) in T",
             "",
             "  ! checked by an older reel  1",
             "",
             format!(
-                "Next: reel check --level full {}  (1 film to check)",
+                "Next: reel check --level full {}  (1 video file to check)",
                 folder.display()
             )
             .as_str(),
@@ -1875,7 +1879,7 @@ fn review_all_without_a_terminal_takes_the_checked_repaired_copy_in() {
         said[5..],
         [
             "→ Film/a.mp4  the repaired copy took its place",
-            "✓ Looked at 1 film in T",
+            "✓ Looked at 1 video file in T",
             "",
             "  → copies accepted  1",
             "",
@@ -1901,7 +1905,10 @@ fn check_chapters_and_repair_take_a_single_film_and_name_it_as_the_next_step() {
         said(&checked).last().unwrap(),
         &format!("Next: reel repair {film}  (1 new finding)")
     );
-    assert!(!folder.join("c.mp4.reel").exists(), "only the film named");
+    assert!(
+        !folder.join("c.mp4.reel").exists(),
+        "only the video file named"
+    );
     let planned = reel(&["repair", "--dry-run", film]);
     assert_eq!(
         said(&planned)[0],
@@ -1967,7 +1974,7 @@ fn status_sends_a_damaged_film_whose_repaired_copy_waits_to_review() {
 
     assert_eq!(
         said(&result).last().unwrap(),
-        &format!("Next: reel review {path}  (1 film needs you)")
+        &format!("Next: reel review {path}  (1 video file needs you)")
     );
 }
 
@@ -2019,10 +2026,11 @@ fn the_first_run_without_a_terminal_writes_nothing_and_says_how_to_start() {
             "→ chapters in-place changes the originals · the way back: reel undo FILE · copies \
              wait in .repair/ for reel review"
                 .into(),
-            "· 2 films · 2 to check (6.3 kB) · how long shows once reel has timed a check".into(),
+            "· 2 video files · 2 to check (6.3 kB) · how long shows once reel has timed a check"
+                .into(),
             format!(
                 "! {path} has no .reel/ yet: this first run creates it and a sidecar beside every \
-                 film · 2 films"
+                 video file · 2 video files"
             ),
             format!(
                 "✗ no terminal to ask and no .reel/ to follow — nothing written. To start: reel \
@@ -2049,7 +2057,7 @@ fn a_run_checks_heals_as_a_copy_and_the_next_run_finds_nothing_new() {
             "✗ Film/b.mp4  [mov,mp4,m4a,3gp,3g2,mj2] stream 0, timescale not set".into(),
             "→ Film/b.mp4  repaired copy: timescale not set, [mjpeg] EOI missing".into(),
             "✓ Film/.repair/b.mp4  healthy (structure check, facts, new sidecar)".into(),
-            "✓ Ran over 2 films in T".into(),
+            "✓ Ran over 2 video files in T".into(),
             String::new(),
             "  ✗ new findings                1".into(),
             "  ! new copies waiting for you  1".into(),
@@ -2147,7 +2155,7 @@ fn a_run_as_json_prints_its_report_on_stdout_and_says_the_rest_on_stderr() {
     assert_eq!(text.lines().count(), 1, "{text}");
     assert!(
         text.starts_with(concat!(
-            r#"{"headline":"Ran over 2 films","#,
+            r#"{"headline":"Ran over 2 video files","#,
             r#""rows":[{"mark":"broken","label":"new findings","count":1},"#,
             r#"{"mark":"waiting","label":"new copies waiting for you","count":1},"#
         )),
@@ -2199,11 +2207,11 @@ fn a_run_heals_in_the_original_and_tells_the_way_back_in_its_head() {
              budget=none (default) · jobs=N (default) · priority=low (default) · ext=mp4 (default)",
             "→ repair in-place changes the originals · the old ones wait in .reel/originals/ for \
              30d (keep-originals) · the way back: reel undo FILE",
-            "· 1 film · nothing to check",
+            "· 1 video file · nothing to check",
             "→ Film/a.mp4  repair (timescale not set, [mjpeg] EOI missing) written",
-            "✓ structure check of the repaired film without finding · the old original waits in \
+            "✓ structure check of the repaired video file without finding · the old original waits in \
              .reel/originals/Film/a.mp4 (0.0 GB)",
-            "✓ Ran over 1 film in T",
+            "✓ Ran over 1 video file in T",
             "",
             "  → healed in the original  1",
             "",
@@ -2276,9 +2284,9 @@ fn a_dry_run_plans_chapters_in_the_original_from_the_config_and_writes_nothing()
             "→ chapters in-place changes the originals · the way back: reel undo FILE · copies \
              wait in .repair/ for reel review"
                 .into(),
-            "· 1 film".into(),
+            "· 1 video file".into(),
             "→ a.mp4  2 chapters to write".into(),
-            "✓ Would run over 1 film in T".into(),
+            "✓ Would run over 1 video file in T".into(),
             String::new(),
             "  → chapters to write  1".into(),
             String::new(),
@@ -2323,7 +2331,7 @@ fn a_track_reel_cannot_check_is_recorded_and_its_film_counted_apart_from_the_hea
             "⚠ c.m2ts  not fully checked (structure check, facts, new sidecar) · reel cannot check \
              track 1 (audio, dts)",
             "✓ d.mp4  healthy (structure check, facts, new sidecar)",
-            "✓ Checked 4 films (structure) in T",
+            "✓ Checked 4 video files (structure) in T",
             "",
             "  → sidecars created     4",
             "  ✓ checked (structure)  1",
@@ -2348,7 +2356,7 @@ fn a_track_reel_cannot_check_is_recorded_and_its_film_counted_apart_from_the_hea
     assert_eq!(
         said(&again),
         [
-            "✓ Checked 4 films (structure) in T",
+            "✓ Checked 4 video files (structure) in T",
             "",
             "  ⚠ not fully checked  3",
             "  · unchanged          1",
@@ -2376,7 +2384,7 @@ fn a_bitrot_check_compares_a_partly_checked_film_and_does_not_call_it_healthy() 
         said(&result),
         [
             "✓ a.mp4  unchanged (bitrot check)",
-            "✓ Checked 1 film (bitrot) in T",
+            "✓ Checked 1 video file (bitrot) in T",
             "",
             "  ✓ checked (bitrot)   1",
             "  ⚠ not fully checked  1",
@@ -2560,7 +2568,7 @@ fn a_container_reel_cannot_read_is_no_finding_and_is_checked_once() {
             "⚠ b.wmv  not fully checked (structure check, no facts, new sidecar) · reel cannot \
              check the container (asf)",
             "✓ c.mp4  healthy (structure check, facts, new sidecar)",
-            "✓ Checked 3 films (structure) in T",
+            "✓ Checked 3 video files (structure) in T",
             "",
             "  → sidecars created     3",
             "  ✓ checked (structure)  1",
@@ -2583,7 +2591,7 @@ fn a_container_reel_cannot_read_is_no_finding_and_is_checked_once() {
         assert_eq!(
             said(&again),
             [
-                format!("✓ Checked 3 films ({level}) in T"),
+                format!("✓ Checked 3 video files ({level}) in T"),
                 String::new(),
                 "  ⚠ not fully checked  2".into(),
                 "  · unchanged          1".into(),
@@ -2760,7 +2768,7 @@ fn every_command_takes_the_extensions_from_the_config_and_the_option_replaces_th
     };
 
     let checked = check(&folder, &[]);
-    assert!(said(&checked).contains(&"✓ Checked 3 films (structure) in T".to_string()));
+    assert!(said(&checked).contains(&"✓ Checked 3 video files (structure) in T".to_string()));
     for command in [
         &["check", path][..],
         &["run", path],
@@ -2801,7 +2809,7 @@ fn the_extensions_of_the_collection_hold_in_a_folder_of_it_and_a_named_film_need
     for path in [inside, folder.join("c.mp4")] {
         let result = check(&path, &[]);
         assert!(
-            said(&result).contains(&"✓ Checked 1 film (structure) in T".to_string()),
+            said(&result).contains(&"✓ Checked 1 video file (structure) in T".to_string()),
             "{}",
             stdout(&result)
         );

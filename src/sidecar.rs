@@ -12,7 +12,7 @@ use crate::yaml::{self, Value};
 pub const VERSION: i64 = 1;
 
 pub const FORMAT: &str = "reel";
-pub const FILM: &str = "film";
+pub const FILE: &str = "file";
 pub const FACTS: &str = "facts";
 pub const HEALTH: &str = "health";
 pub const HISTORY: &str = "history";
@@ -20,7 +20,7 @@ pub const UNDO: &str = "undo";
 
 /// The blocks in the order they are written, so a person finds them where they expect them.
 const ORDER: [&str; 8] = [
-    FORMAT, FILM, FACTS, HEALTH, "chapters", "repair", UNDO, HISTORY,
+    FORMAT, FILE, FACTS, HEALTH, "chapters", "repair", UNDO, HISTORY,
 ];
 
 /// Checks kept in `history`, newest last.
@@ -56,13 +56,13 @@ pub fn video_facts(video: &Path) -> io::Result<Facts> {
     })
 }
 
-/// Nothing but the format: `film` comes with the first measurement.
+/// Nothing but the format: `file` comes with the first measurement.
 pub fn initial_metadata() -> Value {
     Value::Map(vec![(Value::Str(FORMAT.into()), Value::Int(VERSION))])
 }
 
-/// The `film` block: the yardstick every other block is measured against.
-pub fn film_entry(facts: &Facts) -> Value {
+/// The `file` block: the yardstick every other block is measured against.
+pub fn file_entry(facts: &Facts) -> Value {
     Value::Map(vec![
         (Value::Str("size".into()), Value::Int(facts.size as i64)),
         (Value::Str("mtime".into()), Value::Str(facts.mtime.clone())),
@@ -70,16 +70,16 @@ pub fn film_entry(facts: &Facts) -> Value {
 }
 
 /// Puts a measurement of the file lying there into the sidecar. A file that is not the one
-/// `film` describes takes its place there, and what was measured about the old one goes with it.
+/// `file` describes takes its place there, and what was measured about the old one goes with it.
 /// A `health` entry also leaves a line in `history`.
 pub fn put(data: &mut Value, facts: &Facts, key: &str, entry: Value) {
     if !data
-        .get(FILM)
+        .get(FILE)
         .is_some_and(|film| describes_file(film, facts))
     {
         data.remove(FACTS);
         data.remove(HEALTH);
-        data.set(FILM, film_entry(facts));
+        data.set(FILE, file_entry(facts));
     }
     if key == HEALTH {
         remember(data, &entry, "check");
@@ -150,7 +150,7 @@ pub fn problems(data: &Value) -> Vec<String> {
         None => found.push(format!("no {FORMAT} key")),
         Some(version) => found.push(format!("unknown format {}", version.repr())),
     }
-    for block in [FILM, FACTS, HEALTH, "chapters", "repair"] {
+    for block in [FILE, FACTS, HEALTH, "chapters", "repair"] {
         if data
             .get(block)
             .is_some_and(|entry| !matches!(entry, Value::Map(_)))
@@ -171,7 +171,7 @@ pub fn problems(data: &Value) -> Vec<String> {
 
 /// The fields each block of this version knows. `chapters` and `repair` have no fixed form yet.
 const FIELDS: [(&str, &[&str]); 3] = [
-    (FILM, &["size", "mtime", "checksum"]),
+    (FILE, &["size", "mtime", "checksum"]),
     (
         FACTS,
         &[
@@ -338,7 +338,7 @@ pub fn film_is_gone(target: &Path) -> bool {
         .any(|name| Some(name.as_os_str()) == film.file_name())
 }
 
-/// Whether a `film` block describes the file lying there.
+/// Whether a `file` block describes the file lying there.
 pub fn describes_file(film: &Value, facts: &Facts) -> bool {
     film.get("size") == Some(&Value::Int(facts.size as i64))
         && film.get("mtime") == Some(&Value::Str(facts.mtime.clone()))
@@ -359,7 +359,7 @@ pub fn why_it_says_nothing(
     };
     // Before the version: of a film changed since an older check, the change is what to tell.
     if !data
-        .get(FILM)
+        .get(FILE)
         .is_some_and(|film| describes_file(film, facts))
     {
         return Some(format!("{block} describes a different file"));
@@ -411,7 +411,7 @@ mod tests {
     /// A sidecar as `reel check` writes it.
     const MEASURED: &str = "\
 reel: 1
-film:
+file:
   size: 1354714098
   mtime: '2026-12-22T15:24:20Z'
 facts:
@@ -509,7 +509,7 @@ history:
 
         put(&mut sidecar, &changed, FACTS, data("version: 1\n"));
 
-        assert_eq!(sidecar.get(FILM), Some(&film_entry(&changed)));
+        assert_eq!(sidecar.get(FILE), Some(&file_entry(&changed)));
         assert_eq!(sidecar.get(FACTS), Some(&data("version: 1\n")));
         assert_eq!(sidecar.get(HEALTH), None);
         for kept in ["chapters", "notes", HISTORY] {
@@ -631,14 +631,14 @@ history:
     fn a_block_that_is_not_a_mapping_or_a_history_that_is_not_a_list_is_broken() {
         let video = film(
             &scratch("block_not_mapping"),
-            Some(b"reel: 1\nfilm: 3\nhealth: yes\nhistory: {}\n"),
+            Some(b"reel: 1\nfile: 3\nhealth: yes\nhistory: {}\n"),
         );
 
         assert_eq!(
             look_at(&video),
             Looked::Empty {
                 trouble: Trouble::Broken,
-                why: "film is not a mapping; health is not a mapping; history is not a list"
+                why: "file is not a mapping; health is not a mapping; history is not a list"
                     .to_string()
             }
         );
@@ -660,7 +660,7 @@ history:
     #[test]
     fn a_sidecar_without_a_format_or_with_one_no_reel_writes_is_broken() {
         for (text, why) in [
-            ("film: {}\n", "no reel key"),
+            ("file: {}\n", "no reel key"),
             ("reel: 0\n", "unknown format 0"),
             ("reel: two\n", "unknown format 'two'"),
         ] {
@@ -694,12 +694,12 @@ history:
 
     #[test]
     fn unknown_keys_are_named_at_the_top_and_inside_the_blocks_reel_knows() {
-        let text = "reel: 1\nfilm:\n  size: 1\n  bought: 2020\nhealth:\n  version: 2\n  \
+        let text = "reel: 1\nfile:\n  size: 1\n  bought: 2020\nhealth:\n  version: 2\n  \
                     mine: [1]\nchapters:\n  how: copy\nhistory: []\norigin: Blu-ray\n";
 
         assert_eq!(
             unknown_keys(&data(text)),
-            ["origin", "film.bought", "health.mine"]
+            ["origin", "file.bought", "health.mine"]
         );
         assert!(unknown_keys(&data(MEASURED)).is_empty());
     }
@@ -728,7 +728,7 @@ history:
     fn keys_this_version_does_not_know_survive_a_write_behind_the_known_ones() {
         let target = scratch("foreign_keys").join("film.mp4.reel");
         let original = "origin: Blu-ray\nreel: 1\nhealth:\n  version: 2\n  mine: [1, 2]\n\
-                        rating: 4.5\nfilm:\n  size: 1\n  checksum: abc\n";
+                        rating: 4.5\nfile:\n  size: 1\n  checksum: abc\n";
         fs::write(&target, original).unwrap();
 
         let data = contents(&target).unwrap();
@@ -736,7 +736,7 @@ history:
 
         assert_eq!(
             fs::read_to_string(&target).unwrap(),
-            "reel: 1\nfilm:\n  size: 1\n  checksum: abc\nhealth:\n  version: 2\n  mine:\n  - 1\n  \
+            "reel: 1\nfile:\n  size: 1\n  checksum: abc\nhealth:\n  version: 2\n  mine:\n  - 1\n  \
              - 2\norigin: Blu-ray\nrating: 4.5\n"
         );
     }
@@ -793,7 +793,7 @@ history:
             Some("health describes a different file".to_string())
         );
         let mut without_film = measured.clone();
-        without_film.remove(FILM);
+        without_film.remove(FILE);
         assert_eq!(
             why_it_says_nothing(&without_film, FACTS, 1, &facts()),
             Some("facts describes a different file".to_string())

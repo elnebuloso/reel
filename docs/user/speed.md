@@ -1,16 +1,16 @@
 # Speed
 
-How long reel takes for a film, compared with the ffmpeg call that checks equally deep, and how much
+How long reel takes for a video file, compared with the ffmpeg call that checks equally deep, and how much
 damage both report.
 
 Measured on 2026-12-25 on an Intel Core i5-3570K (4 cores, 20 GB RAM). The times are the median of 5 runs,
-for `full` and for decoding of 3. The films were in memory (page cache); from a disk or a network share the
+for `full` and for decoding of 3. The video files were in memory (page cache); from a disk or a network share the
 time to read them comes on top. ffmpeg 6.1.1 is the package from Ubuntu, the newer ones are ready-made
-builds from the project [FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds). The film is
+builds from the project [FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds). The video file is
 [Big Buck Bunny](https://www.bigbuckbunny.org), © 2008 Blender Foundation, CC BY 3.0, repeated to the
 length given. `make bench` repeats the measurement.
 
-## A new film
+## A new video file
 
 In brackets: how many times longer ffmpeg takes than reel.
 
@@ -30,10 +30,10 @@ HEVC with AAC 5.1, 720p, 11 minutes, 1.01 GB:
 | `check` (`structure`) | 0.20 s | unpack | 1.49 s (7.4x) | 0.60 s (3.0x) | 0.60 s (3.0x) | 0.66 s (3.3x) |
 | `check --level changed` | 5 ms | `ffprobe` | 98 ms (18.1x) | 26 ms (4.7x) | 28 ms (5.1x) | 28 ms (5.1x) |
 
-Decode is `ffmpeg -i FILM -map 0 -f null -`, unpack is `ffmpeg -i FILM -map 0 -c copy -f null -`. When
+Decode is `ffmpeg -i FILE -map 0 -f null -`, unpack is `ffmpeg -i FILE -map 0 -c copy -f null -`. When
 decoding, ffmpeg builds every picture; reel only reads the syntax of the bitstream.
 
-## A known film
+## A known video file
 
 | Step | H.264, 1.25 GB | HEVC, 1.01 GB |
 |---|---:|---:|
@@ -61,12 +61,12 @@ by at most one clip.
 
 reel's numbers in this table come from a second run on the same day.
 
-## Several films at once
+## Several video files at once
 
-- `--jobs N` checks up to N films per disk at once. The default is `jobs` from the
-  [configuration](configuration.md), and without it one film per core. Films on different disks always run
-  side by side.
-- A film starts beside others only if all films in progress together fit into half of the free memory. If a
-  container or a systemd service limits the memory, its limit counts. The first film always starts.
-- A single film uses several cores, too.
-- `jobs = 1` checks the films of a disk one after the other, for example to spare a spinning disk.
+- `--jobs N` checks up to N video files per disk at once. The default is `jobs` from the
+  [configuration](configuration.md), and without it one video file per core. Video files on different disks always
+  run side by side.
+- A video file starts beside others only if all video files in progress together fit into half of the free memory.
+  If a container or a systemd service limits the memory, its limit counts. The first video file always starts.
+- A single video file uses several cores, too.
+- `jobs = 1` checks the video files of a disk one after the other, for example to spare a spinning disk.

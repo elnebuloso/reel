@@ -61,7 +61,7 @@ pub fn command() -> clap::Command {
         "{heading}Exit codes, the same for every command:{heading:#}\n\
          \x20 {literal}0{literal:#}  nothing new\n\
          \x20 {literal}1{literal:#}  something needs a look: a new finding, or a copy newly waiting for reel review\n\
-         \x20    (status and show: a damaged film, an unusable sidecar or a waiting copy)\n\
+         \x20    (status and show: a damaged video file, an unusable sidecar or a waiting copy)\n\
          \x20 {literal}2{literal:#}  the command failed, or was called wrong"
     );
     command
@@ -101,21 +101,26 @@ fn requested_color(mut args: impl Iterator<Item = String>) -> clap::ColorChoice 
 pub enum Command {
     /// Everything due, in one run: check, heal, chapters. For cron or a systemd timer.
     Run(Run),
-    /// Give every film a sidecar, take every measurement it is missing, and clear up after it.
+    /// Give every video file a sidecar, take every measurement it is missing, and clear up after
+    /// it.
     Check(Check),
-    /// Give every film without chapters a mark every five minutes, as a copy or in the film.
+    /// Give every video file without chapters a mark every five minutes, as a copy or in the video
+    /// file.
     Chapters(Chapters),
-    /// Mend every film whose finding this tool knows a handgrip for, as a copy or in the film.
+    /// Mend every video file whose finding this tool knows a handgrip for, as a copy or in the
+    /// video file.
     Repair(Repair),
-    /// How the collection stands: healthy, damaged, due, waiting. Reads no film.
+    /// How the collection stands: healthy, damaged, due, waiting. Reads no video file.
     Status(Status),
-    /// The same as a page in the browser, with every film and the past runs. Changes nothing.
+    /// The same as a page in the browser, with every video file and the past runs. Changes nothing.
     Browser(Browser),
-    /// The waiting repaired and chapter copies, one by one: yes puts the copy in the film's place.
+    /// The waiting repaired and chapter copies, one by one: yes puts the copy in the video file's
+    /// place.
     Review(Review),
-    /// Everything about one film: its state, what reel changed, every complaint with track and time.
+    /// Everything about one video file: its state, what reel changed, every complaint with track
+    /// and time.
     Show(Show),
-    /// Take back the last change reel made to this film; again for the one before.
+    /// Take back the last change reel made to this video file; again for the one before.
     Undo(Undo),
 }
 
@@ -143,23 +148,23 @@ pub struct Run {
     /// .reel/config.toml decides, and without that everything due up to `full`.
     #[arg(long, value_name = "LEVEL", value_parser = ["off", "changed", "bitrot", "structure", "full"])]
     pub check: Option<String>,
-    /// How chapters reach a film without them: `in-place` writes them into the film, `copy`
-    /// puts a copy into `.chapters/` for `reel review`. Without it, `chapters` in
+    /// How chapters reach a video file without them: `in-place` writes them into the video file,
+    /// `copy` puts a copy into `.chapters/` for `reel review`. Without it, `chapters` in
     /// .reel/config.toml decides, and without that `in-place`.
     #[arg(long, value_enum, value_name = "MODE")]
     pub chapters: Option<crate::config::Mode>,
-    /// How a film with a finding a recipe fits is healed: `in-place` puts the checked repair in
-    /// the film's place, `copy` puts it into `.repair/` for `reel review`. Without it, `repair`
-    /// in .reel/config.toml decides, and without that `copy`.
+    /// How a video file with a finding a recipe fits is healed: `in-place` puts the checked repair
+    /// in the video file's place, `copy` puts it into `.repair/` for `reel review`. Without it,
+    /// `repair` in .reel/config.toml decides, and without that `copy`.
     #[arg(long, value_enum, value_name = "MODE")]
     pub repair: Option<crate::config::Mode>,
-    /// Start no film after this long, like `2h`, `90m` or `1h30m`; the next run goes on where
-    /// this one ended. Without it, `budget` in .reel/config.toml decides, and without that
-    /// there is no limit.
+    /// Start no video file after this long, like `2h`, `90m` or `1h30m`; the next run goes on where
+    /// this one ended. Without it, `budget` in .reel/config.toml decides, and without that there is
+    /// no limit.
     #[arg(long, value_parser = crate::config::duration, value_name = "DURATION")]
     pub budget: Option<std::time::Duration>,
-    /// How many films are checked at once from one disk. Without it, `jobs` in
-    /// .reel/config.toml decides, and without that one film for each core.
+    /// How many video files are checked at once from one disk. Without it, `jobs` in
+    /// .reel/config.toml decides, and without that one video file for each core.
     #[arg(long, value_parser = crate::config::jobs, value_name = "N")]
     pub jobs: Option<usize>,
     /// `low` leaves the processor and the disk to every other program first and takes what
@@ -187,13 +192,13 @@ pub struct Run {
 pub struct Chapters {
     #[command(flatten)]
     pub walk: Walk,
-    /// Write the chapters into the film itself, in milliseconds and without a copy. `reel undo
-    /// FILE` takes them back; a film that does not read back as the same film is put back at
-    /// once. Without it or `--copy`, `chapters` in .reel/config.toml decides, and
-    /// without that the chapters go into the film.
+    /// Write the chapters into the video file itself, in milliseconds and without a copy. `reel
+    /// undo FILE` takes them back; a video file that does not read back as the same video file is
+    /// put back at once. Without it or `--copy`, `chapters` in .reel/config.toml decides, and
+    /// without that the chapters go into the video file.
     #[arg(long, conflicts_with = "copy")]
     pub in_place: bool,
-    /// Put a copy with the chapters into `.chapters/` beside the film, which stays untouched.
+    /// Put a copy with the chapters into `.chapters/` beside the video file, which stays untouched.
     #[arg(long)]
     pub copy: bool,
 }
@@ -209,14 +214,14 @@ impl Chapters {
 pub struct Repair {
     #[command(flatten)]
     pub walk: Walk,
-    /// Put the repaired film in the original's place once it is checked without a finding. The
-    /// old original waits in .reel/originals/ of the collection, `reel undo FILE` puts it back
-    /// and `reel undo --forget FILE` deletes it; a recipe
-    /// outside `in-place-recipes` of .reel/config.toml is still written as a copy. Without it or
-    /// `--copy`, `repair` in .reel/config.toml decides, and without that `--copy`.
+    /// Put the repaired video file in the original's place once it is checked without a finding.
+    /// The old original waits in .reel/originals/ of the collection, `reel undo FILE` puts it back
+    /// and `reel undo --forget FILE` deletes it; a recipe outside `in-place-recipes` of
+    /// .reel/config.toml is still written as a copy. Without it or `--copy`, `repair` in
+    /// .reel/config.toml decides, and without that `--copy`.
     #[arg(long, conflicts_with = "copy")]
     pub in_place: bool,
-    /// Put the repaired copy into `.repair/` beside the film, which stays untouched.
+    /// Put the repaired copy into `.repair/` beside the video file, which stays untouched.
     #[arg(long)]
     pub copy: bool,
 }
@@ -241,23 +246,23 @@ fn mode(in_place: bool, copy: bool) -> Option<crate::config::Mode> {
 pub struct Check {
     #[command(flatten)]
     pub walk: Walk,
-    /// How far to check. Each level finds what the one before it finds, and more. Checked is
-    /// what is due up to this level: a film never checked or changed since, one never checked
-    /// at a level, and one whose last check there is older than `[intervals]` in
-    /// .reel/config.toml (`bitrot` every 30 days, the others only after a change); everything
-    /// else costs a `stat`. The times are those of a 1.35 GB film. Without it, `check` in
-    /// .reel/config.toml decides, and without that `structure`.
+    /// How far to check. Each level finds what the one before it finds, and more. Checked is what
+    /// is due up to this level: a video file never checked or changed since, one never checked at a
+    /// level, and one whose last check there is older than `[intervals]` in .reel/config.toml
+    /// (`bitrot` every 30 days, the others only after a change); everything else costs a `stat`.
+    /// The times are those of a 1.35 GB video file. Without it, `check` in .reel/config.toml
+    /// decides, and without that `structure`.
     #[arg(long, value_enum, value_name = "LEVEL")]
     pub level: Option<CheckLevel>,
-    /// Start no film after this long, like `2h`, `90m` or `1h30m`; one that would not fit in
-    /// what is left waits, and one still being read when it ends is given up and checked again
-    /// next time, except the first. The next run goes on where this one ended:
-    /// never checked first, then changed, then the longest without a check. Without it,
-    /// `budget` in .reel/config.toml decides, and without that there is no limit.
+    /// Start no video file after this long, like `2h`, `90m` or `1h30m`; one that would not fit in
+    /// what is left waits, and one still being read when it ends is given up and checked again next
+    /// time, except the first. The next run goes on where this one ended: never checked first, then
+    /// changed, then the longest without a check. Without it, `budget` in .reel/config.toml
+    /// decides, and without that there is no limit.
     #[arg(long, value_parser = crate::config::duration, value_name = "DURATION")]
     pub budget: Option<std::time::Duration>,
-    /// How many films are checked at once from one disk. Without it, `jobs` in
-    /// .reel/config.toml decides, and without that one film for each core.
+    /// How many video files are checked at once from one disk. Without it, `jobs` in
+    /// .reel/config.toml decides, and without that one video file for each core.
     #[arg(long, value_parser = crate::config::jobs, value_name = "N")]
     pub jobs: Option<usize>,
 }
@@ -265,11 +270,11 @@ pub struct Check {
 /// The levels of `reel check`, in the order of what they find.
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd, ValueEnum)]
 pub enum CheckLevel {
-    /// Reads size and mtime only. Finds films changed or new since their last check.
+    /// Reads size and mtime only. Finds video files changed or new since their last check.
     /// Milliseconds.
     Changed,
-    /// Reads every byte at disk speed and compares it with the checksum. Finds bitrot in a film
-    /// checked before. About 10 s from a spinning disk, under 1 s from the cache.
+    /// Reads every byte at disk speed and compares it with the checksum. Finds bitrot in a video
+    /// file checked before. About 10 s from a spinning disk, under 1 s from the cache.
     Bitrot,
     /// Reads container, NAL units, parameter sets and every header, and takes the checksum.
     /// Finds damaged packaging and headers. About 1 to 2 s.
@@ -314,7 +319,7 @@ pub struct Status {
     pub path: Option<PathBuf>,
     #[command(flatten)]
     pub extensions: Extensions,
-    /// Print the summary as one JSON object, for scripts; every damaged film is in it.
+    /// Print the summary as one JSON object, for scripts; every damaged video file is in it.
     #[arg(long)]
     pub json: bool,
     #[command(flatten)]
@@ -331,7 +336,7 @@ pub struct Browser {
     #[arg(long, default_value_t = crate::browser::PORT)]
     pub port: u16,
     /// Address to serve the page on. `0.0.0.0` lets in every machine in the network, without a
-    /// password: each can read the names of the films and their findings.
+    /// password: each can read the names of the video files and their findings.
     #[arg(long, value_name = "ADDRESS", default_value = "127.0.0.1")]
     pub host: IpAddr,
     #[command(flatten)]
@@ -345,7 +350,7 @@ pub struct Show {
     /// The one video file to show.
     #[arg(value_parser = file)]
     pub path: PathBuf,
-    /// Show only what the sidecar holds, without reading the film.
+    /// Show only what the sidecar holds, without reading the video file.
     #[arg(long)]
     pub no_check: bool,
     #[command(flatten)]
@@ -354,10 +359,10 @@ pub struct Show {
 
 #[derive(Args)]
 pub struct Undo {
-    /// The film to take the last change back from.
+    /// The video file to take the last change back from.
     #[arg(value_parser = file)]
     pub path: PathBuf,
-    /// Give up every way back of this film instead, and delete its old originals in
+    /// Give up every way back of this video file instead, and delete its old originals in
     /// .reel/originals/.
     #[arg(long)]
     pub forget: bool,
@@ -377,8 +382,8 @@ pub struct Extensions {
 }
 
 impl Extensions {
-    /// `path` as the next command takes it, behind the extensions typed for this one: without
-    /// them it would look for other films.
+    /// `path` as the next command takes it, behind the extensions typed for this one: without them
+    /// it would look for other video files.
     pub fn before(&self, path: &Path) -> String {
         let typed = self.wanted.iter().flatten();
         typed

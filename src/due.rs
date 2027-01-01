@@ -257,7 +257,7 @@ mod tests {
     use crate::yaml;
 
     const NOW: &str = "2026-12-23T10:00:00Z";
-    const FILM: &str = "reel: 1\nfilm:\n  size: 1000\n  mtime: '2026-12-01T00:00:00Z'\n";
+    const FILE: &str = "reel: 1\nfile:\n  size: 1000\n  mtime: '2026-12-01T00:00:00Z'\n";
     const SUM: &str = "  checksum:\n    algorithm: xxh3-128\n    value: 0123456789abcdef0123456789abcdef\n    at: '2026-12-01T00:00:00Z'\n";
     const FACTS_OK: &str = "facts:\n  version: 1\n  chapters: 0\n";
 
@@ -310,7 +310,7 @@ mod tests {
     #[test]
     fn a_check_that_left_health_alone_counts_from_history_when_it_is_newer() {
         let text = format!(
-            "{FILM}{SUM}{}history:\n\
+            "{FILE}{SUM}{}history:\n\
              - at: '2026-11-01T00:00:00Z'\n  did: check\n  level: structure\n\
              - at: '2026-12-20T00:00:00Z'\n  did: check\n  level: bitrot\n\
              - at: '2026-12-21T00:00:00Z'\n  did: check\n  level: structure\n\
@@ -337,7 +337,7 @@ mod tests {
     #[test]
     fn a_film_without_a_checksum_was_never_compared_and_taking_one_starts_it() {
         let unsummed = yaml::load(&format!(
-            "{FILM}{}",
+            "{FILE}{}",
             health("full", "2026-12-20T00:00:00Z", "")
         ))
         .unwrap();
@@ -345,7 +345,7 @@ mod tests {
 
         // taken on the 1st, the film checked at full on the 20th
         let summed = yaml::load(&format!(
-            "{FILM}{SUM}{}",
+            "{FILE}{SUM}{}",
             health("full", "2026-12-20T00:00:00Z", "")
         ))
         .unwrap();
@@ -355,7 +355,7 @@ mod tests {
         );
         // taken on the 22nd, after a check without a checksum
         let late = yaml::load(&format!(
-            "{FILM}{}{}",
+            "{FILE}{}{}",
             SUM.replace("2026-12-01", "2026-12-22"),
             health("full", "2026-12-20T00:00:00Z", "")
         ))
@@ -369,11 +369,11 @@ mod tests {
     #[test]
     fn a_film_needs_the_deepest_level_due_up_to_the_one_asked_for() {
         let full = format!(
-            "{FILM}{SUM}{FACTS_OK}{}",
+            "{FILE}{SUM}{FACTS_OK}{}",
             health("full", "2026-12-01T00:00:00Z", "")
         );
         let structure = format!(
-            "{FILM}{SUM}{FACTS_OK}{}",
+            "{FILE}{SUM}{FACTS_OK}{}",
             health("structure", "2026-12-01T00:00:00Z", "")
         );
         let none = intervals(None, None, None);
@@ -421,12 +421,12 @@ mod tests {
         };
         assert_eq!(need(&missing, level, &none, now()), Need::Measure(Why::New));
         assert_eq!(
-            need(&found(FILM), level, &none, now()),
+            need(&found(FILE), level, &none, now()),
             Need::Measure(Why::New)
         );
         let changed = format!(
             "{}{}",
-            FILM.replace("1000", "999"),
+            FILE.replace("1000", "999"),
             health("full", "2026-12-01T00:00:00Z", "")
         );
         assert_eq!(
@@ -434,7 +434,7 @@ mod tests {
             Need::Measure(Why::Changed)
         );
         let bent = format!(
-            "{FILM}{}",
+            "{FILE}{}",
             health("structure", "2026-12-01T00:00:00Z", "  error: bent\n")
         );
         assert_eq!(need(&found(&bent), level, &none, now()), Need::Finding);
@@ -449,14 +449,14 @@ mod tests {
         );
         // checked at full, never given a checksum
         let unguarded = format!(
-            "{FILM}{FACTS_OK}{}",
+            "{FILE}{FACTS_OK}{}",
             health("full", "2020-01-01T00:00:00Z", "")
         );
         assert_eq!(
             need(&found(&unguarded), level, &none, now()),
             Need::Again(CheckLevel::Bitrot, None)
         );
-        let without_facts = format!("{FILM}{SUM}{}", health("full", "2026-12-01T00:00:00Z", ""));
+        let without_facts = format!("{FILE}{SUM}{}", health("full", "2026-12-01T00:00:00Z", ""));
         assert_eq!(
             need(&found(&without_facts), level, &none, now()),
             Need::Measure(Why::Facts)

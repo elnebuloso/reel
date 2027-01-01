@@ -17,7 +17,7 @@ use crate::cli::CheckLevel;
 use crate::config::{self, Config};
 use crate::copies::{self, InPlace, Piece, Refused, Writer};
 use crate::mp4::{self, Failed};
-use crate::sidecar::{self, FACTS, FILM, Facts, HEALTH};
+use crate::sidecar::{self, FACTS, FILE, Facts, HEALTH};
 use crate::verify::Verdict;
 use crate::yaml::Value;
 use crate::{checksum, probe, undo, verify};
@@ -158,7 +158,7 @@ fn left_alone(data: &Value, facts: &Facts, target: &Path) -> Result<Vec<&'static
 /// The recipes for the finding in this `health` entry, or why none answers it.
 pub fn recipes(entry: &Value) -> Result<Vec<&'static Recipe>, String> {
     if !entry.get("error").is_some_and(Value::is_truthy) {
-        return Err("nothing was found in this film".into());
+        return Err("nothing was found in this video file".into());
     }
     let messages = match entry.get("messages") {
         Some(Value::Seq(messages)) => &messages[..],
@@ -166,7 +166,7 @@ pub fn recipes(entry: &Value) -> Result<Vec<&'static Recipe>, String> {
     };
     if let Some(damage) = rotten(messages) {
         return Err(format!(
-            "the picture itself is damaged, only a fresh copy of the film helps: {damage}"
+            "the picture itself is damaged, only a fresh copy of the video file helps: {damage}"
         ));
     }
     match chosen(messages) {
@@ -258,11 +258,11 @@ fn copy_instead(recipes: &Vec<&'static Recipe>, config: &Config) -> Option<Strin
 /// sidecar names it relative to the root.
 fn kept_at(video: &Path) -> Result<(PathBuf, PathBuf), Refused> {
     let root = config::find_root(video)?
-        .ok_or_else(|| Refused::Film(format!("no {} above the film", config::FOLDER)))?;
+        .ok_or_else(|| Refused::Film(format!("no {} above the video file", config::FOLDER)))?;
     let film = fs::canonicalize(video)?;
     let below = film
         .strip_prefix(&root)
-        .map_err(|_| Refused::Film(format!("the film lies outside {}", root.display())))?;
+        .map_err(|_| Refused::Film(format!("the video file lies outside {}", root.display())))?;
     let first = Path::new(config::FOLDER).join(ORIGINALS).join(below);
     // A film repaired again keeps each old original: `a.mp4`, then `a.2.mp4`, `a.3.mp4`.
     let stem = first.file_stem().unwrap_or_default().to_string_lossy();
@@ -326,7 +326,7 @@ fn in_place(
         let (verdict, unchecked) = looked.expect("never stopped");
         if let Verdict::Found(finding) = verdict {
             return Err(Refused::Film(format!(
-                "the repaired copy still has a finding, the film stays as it was: {}",
+                "the repaired copy still has a finding, the video file stays as it was: {}",
                 finding.error
             )));
         }
@@ -395,16 +395,16 @@ fn in_place(
 
     let mut data = sidecar::contents(&target).map_err(|(_, why)| Refused::Film(why))?;
     let now = sidecar::video_facts(video)?;
-    let mut film = sidecar::film_entry(&now);
+    let mut film = sidecar::file_entry(&now);
     film.set("checksum", check::checksum_entry(sum));
-    data.set(FILM, film);
+    data.set(FILE, film);
     let health = check::decoded(None, &unchecked, level);
     data.set(HEALTH, health.clone());
     data.set(FACTS, check::read_out(video));
     sidecar::remember(&mut data, &health, BLOCK);
     sidecar::write(&target, &data)?;
     Ok(format!(
-        "{} check of the repaired film without finding · the old original waits in {} ({:.1} GB)",
+        "{} check of the repaired video file without finding · the old original waits in {} ({:.1} GB)",
         level.name(),
         named.display(),
         facts.size as f64 / 1e9
@@ -425,7 +425,7 @@ pub fn facing(label: &str, data: &Value, probe: &Value, size: u64) -> Vec<String
         .filter(|error| error.is_truthy());
     vec![
         format!(
-            "  {label}  health {at}  {length}  {:.1} GB",
+            "  {label:<10}  health {at}  {length}  {:.1} GB",
             size as f64 / 1e9
         ),
         said.map_or("    nothing found".to_string(), |said| {
@@ -500,7 +500,7 @@ mod tests {
         }
     }
 
-    const FILM: &str = "reel: 1\nfilm:\n  size: 17\n  mtime: '2026-12-22T15:24:20Z'\n";
+    const FILE: &str = "reel: 1\nfile:\n  size: 17\n  mtime: '2026-12-22T15:24:20Z'\n";
 
     /// A sidecar whose health entry, of either level, says these complaints about `facts()`.
     fn found(extra: &str, texts: &[&str]) -> Value {
@@ -509,7 +509,7 @@ mod tests {
             entry.set("error", Value::Str(first.to_string()));
             entry.set("messages", Value::Seq(messages(texts)));
         }
-        let mut data = load(FILM).unwrap();
+        let mut data = load(FILE).unwrap();
         data.set(HEALTH, entry);
         data
     }
@@ -533,10 +533,10 @@ mod tests {
         );
         assert_eq!(
             staying(&found("", &[])).as_deref(),
-            Some("nothing was found in this film")
+            Some("nothing was found in this video file")
         );
         assert_eq!(
-            staying(&load(FILM).unwrap()).as_deref(),
+            staying(&load(FILE).unwrap()).as_deref(),
             Some("no health entry yet")
         );
         let mut data = found("", &[TIMESCALE]);
@@ -549,7 +549,7 @@ mod tests {
         );
         let mut data = found("", &[TIMESCALE]);
         data.set(
-            "film",
+            "file",
             load("size: 18\nmtime: '2026-12-22T15:24:20Z'\n").unwrap(),
         );
         assert_eq!(
@@ -563,14 +563,14 @@ mod tests {
             ))
             .as_deref(),
             Some(
-                "the picture itself is damaged, only a fresh copy of the film helps: [h264] error \
+                "the picture itself is damaged, only a fresh copy of the video file helps: [h264] error \
                  while decoding MB 12 34"
             )
         );
         assert_eq!(
             staying(&found("", &["[h264] Reference 4 >= 4"])).as_deref(),
             Some(
-                "the picture itself is damaged, only a fresh copy of the film helps: [h264] \
+                "the picture itself is damaged, only a fresh copy of the video file helps: [h264] \
                  Reference 4 >= 4"
             )
         );
@@ -599,15 +599,15 @@ mod tests {
         let data = found("at: 2026-08-18T07:00:00Z\n", &[TIMESCALE]);
         let probe = load("duration: 6730.5\n").unwrap();
         assert_eq!(
-            facing("film", &data, &probe, 1_354_714_098),
+            facing("video file", &data, &probe, 1_354_714_098),
             [
-                "  film  health 2026-08-18  1:52:10  1.4 GB".to_string(),
+                "  video file  health 2026-08-18  1:52:10  1.4 GB".to_string(),
                 format!("    {TIMESCALE}")
             ]
         );
         assert_eq!(
             facing("copy", &load("reel: 1\n").unwrap(), &Value::Null, 0),
-            ["  copy  health ?  ?  0.0 GB", "    nothing found"]
+            ["  copy        health ?  ?  0.0 GB", "    nothing found"]
         );
     }
 
@@ -795,7 +795,7 @@ mod tests {
 
         assert_eq!(
             proof,
-            "full check of the repaired film without finding · the old original waits in \
+            "full check of the repaired video file without finding · the old original waits in \
              .reel/originals/Film/a.mp4 (0.0 GB)"
         );
         let kept = root.join(".reel/originals/Film/a.mp4");
@@ -926,7 +926,7 @@ mod tests {
         tight.keep_free.value = 1 << 60;
         let stopped = in_place(&video, &vec![&RECIPES[2]], &tight);
         assert!(
-            matches!(&stopped, Err(Refused::Io(error)) if error.to_string().contains("a copy of this film needs")),
+            matches!(&stopped, Err(Refused::Io(error)) if error.to_string().contains("a copy of this video file needs")),
             "{stopped:?}"
         );
 
@@ -935,7 +935,7 @@ mod tests {
 
         assert!(
             matches!(&refused, Err(Refused::Film(why))
-                if why.starts_with("the repaired copy still has a finding, the film stays as it was: ")),
+                if why.starts_with("the repaired copy still has a finding, the video file stays as it was: ")),
             "{refused:?}"
         );
         assert_eq!(fs::read(&video).unwrap(), original);

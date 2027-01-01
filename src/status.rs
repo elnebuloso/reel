@@ -213,7 +213,7 @@ impl Tally {
             self.due[FULL] += 1;
             self.still_full(facts.size);
         }
-        let health = health.expect("a checked film has its health entry");
+        let health = health.expect("a checked video file has its health entry");
         if let (Some("full"), Some(Value::Float(seconds))) =
             (checked_at(health), health.get("seconds"))
             && *seconds > 0.0
@@ -321,7 +321,7 @@ where
 fn full_line(tally: &Tally, budget: &Setting<Option<Duration>>) -> (String, Option<u64>) {
     let mut text = format!(
         "{} ({}) still need a full check",
-        counted(tally.full_films, "film", "films"),
+        counted(tally.full_films, "video file", "video files"),
         show::size(tally.full_bytes)
     );
     let Some(seconds) = tally.full_seconds() else {
@@ -436,18 +436,21 @@ pub fn standing(
     let to_check = tally.changed + outdated + tally.not_checked;
     let next = if attention > old_findings {
         let count = attention - old_findings;
-        leads.next(&shown, &counted(count, "film needs you", "films need you"))
+        leads.next(
+            &shown,
+            &counted(count, "video file needs you", "video files need you"),
+        )
     } else if tally.repair_copies + tally.chapter_copies > 0 {
         let waiting = tally.repair_copies + tally.chapter_copies;
         let copies = counted(waiting, "copy waits", "copies wait");
         Some(format!("reel review {shown}  ({copies})"))
     } else if to_check > 0 {
-        let films = counted(to_check, "film", "films");
+        let films = counted(to_check, "video file", "video files");
         // A shallower check would take the place of a full one.
         let level = if outdated > 0 { "--level full " } else { "" };
         Some(format!("reel check {level}{shown}  ({films} to check)"))
     } else if tally.without_chapters > 0 {
-        let films = counted(tally.without_chapters, "film", "films");
+        let films = counted(tally.without_chapters, "video file", "video files");
         Some(format!("reel chapters {shown}  ({films} without chapters)"))
     } else {
         None
@@ -456,7 +459,7 @@ pub fn standing(
     let summary = Summary {
         headline: format!(
             "Read the sidecars of {}",
-            counted(tally.films, "film", "films")
+            counted(tally.films, "video file", "video files")
         ),
         rows: vec![
             row(DAMAGED, tally.damaged),
@@ -582,7 +585,7 @@ impl Standing {
             .map(|finding| {
                 let at = (!finding.at.is_empty()).then(|| json_text(&finding.at));
                 format!(
-                    r#"{{"film":{},"mark":"{}","finding":{},"at":{}}}"#,
+                    r#"{{"file":{},"mark":"{}","finding":{},"at":{}}}"#,
                     json_text(&finding.film.display().to_string()),
                     finding.mark.name(),
                     json_text(&finding.text),
@@ -591,7 +594,7 @@ impl Standing {
             })
             .collect();
         let full = format!(
-            r#"{{"films":{},"bytes":{},"seconds":{},"runs":{}}}"#,
+            r#"{{"files":{},"bytes":{},"seconds":{},"runs":{}}}"#,
             tally.full_films,
             tally.full_bytes,
             null(
@@ -645,7 +648,7 @@ mod tests {
         }
     }
 
-    const FILM: &str = "reel: 1\nfilm:\n  size: 1000\n  mtime: '2026-12-01T00:00:00Z'\n";
+    const FILE: &str = "reel: 1\nfile:\n  size: 1000\n  mtime: '2026-12-01T00:00:00Z'\n";
     const SUM: &str = "  checksum:\n    algorithm: xxh3-128\n    value: 0123456789abcdef0123456789abcdef\n    at: '2026-12-01T00:00:00Z'\n";
     const FACTS_NO_CHAPTERS: &str = "facts:\n  version: 1\n  chapters: 0\n";
 
@@ -684,29 +687,29 @@ mod tests {
         let sidecars = [
             // healthy, full, with checksum, without chapters
             format!(
-                "{FILM}{SUM}{FACTS_NO_CHAPTERS}{}",
+                "{FILE}{SUM}{FACTS_NO_CHAPTERS}{}",
                 health("full", "2026-12-20T00:00:00Z", "")
             ),
             // healthy at structure without a checksum
-            format!("{FILM}{}", health("structure", "2026-12-20T00:00:00Z", "")),
+            format!("{FILE}{}", health("structure", "2026-12-20T00:00:00Z", "")),
             // damaged
             format!(
-                "{FILM}{}",
+                "{FILE}{}",
                 health("structure", "2026-12-21T00:00:00Z", "  error: bad slice\n")
             ),
             // changed since the check
             format!(
-                "reel: 1\nfilm:\n  size: 999\n  mtime: '2026-12-01T00:00:00Z'\n{}",
+                "reel: 1\nfile:\n  size: 999\n  mtime: '2026-12-01T00:00:00Z'\n{}",
                 health("full", "2026-12-20T00:00:00Z", "")
             ),
             // never checked
-            FILM.to_string(),
+            FILE.to_string(),
             // checked by an older reel
-            format!("{FILM}{older}"),
+            format!("{FILE}{older}"),
             // checked by an older reel and changed since: the change is the news
-            format!("reel: 1\nfilm:\n  size: 999\n  mtime: '2026-12-01T00:00:00Z'\n{older}"),
+            format!("reel: 1\nfile:\n  size: 999\n  mtime: '2026-12-01T00:00:00Z'\n{older}"),
             // found damaged by an older reel: the finding stands until the film is checked again
-            format!("{FILM}{older}  error: bent\n"),
+            format!("{FILE}{older}  error: bent\n"),
         ];
         let tally = tally_of(&sidecars, &intervals(None, None));
         assert_eq!(
@@ -750,7 +753,7 @@ mod tests {
             fs::write(&film, "12345").unwrap();
             let facts = sidecar::video_facts(&film).unwrap();
             let text = format!(
-                "reel: 1\nfilm:\n  size: {}\n  mtime: '{}'\n{health}",
+                "reel: 1\nfile:\n  size: {}\n  mtime: '{}'\n{health}",
                 facts.size, facts.mtime
             );
             fs::write(sidecar::path_for(&film), text).unwrap();
@@ -812,7 +815,7 @@ mod tests {
     fn a_level_is_due_again_once_its_interval_has_passed_since_the_last_check_at_it() {
         // checked full on the 1st; a bitrot comparison on the 20th is newer than health
         let compared = format!(
-            "{FILM}{SUM}{}history:\n- at: '2026-12-20T00:00:00Z'\n  did: check\n  level: bitrot\n",
+            "{FILE}{SUM}{}history:\n- at: '2026-12-20T00:00:00Z'\n  did: check\n  level: bitrot\n",
             health("full", "2026-12-01T00:00:00Z", "")
         );
         let tally = tally_of(
@@ -827,11 +830,11 @@ mod tests {
     #[test]
     fn the_full_check_takes_runs_at_the_pace_of_the_checks_timed_so_far() {
         let timed = format!(
-            "{FILM}{SUM}{}",
+            "{FILE}{SUM}{}",
             health("full", "2026-12-20T00:00:00Z", "  seconds: 60.0\n")
         );
         let mut tally = tally_of(
-            &[timed, FILM.to_string(), FILM.to_string()],
+            &[timed, FILE.to_string(), FILE.to_string()],
             &intervals(None, None),
         );
         // 1000 bytes took a minute, so 2000 to go take two; at a budget of 90 s that is two runs
@@ -843,7 +846,7 @@ mod tests {
         assert_eq!(
             full_line(&tally, &budget(90)),
             (
-                "2 films (2.0 kB) still need a full check · about 2 min 0 s, 2 runs at budget 1 min 30 s (config)".into(),
+                "2 video files (2.0 kB) still need a full check · about 2 min 0 s, 2 runs at budget 1 min 30 s (config)".into(),
                 Some(2)
             )
         );
@@ -853,13 +856,13 @@ mod tests {
         };
         assert_eq!(
             full_line(&tally, &none).0,
-            "2 films (2.0 kB) still need a full check · about 2 min 0 s in one run without a budget"
+            "2 video files (2.0 kB) still need a full check · about 2 min 0 s in one run without a budget"
         );
         tally.timed_seconds = 0.0;
         assert_eq!(
             full_line(&tally, &none),
             (
-                "2 films (2.0 kB) still need a full check · how long shows once reel has timed a full check".into(),
+                "2 video files (2.0 kB) still need a full check · how long shows once reel has timed a full check".into(),
                 None
             )
         );

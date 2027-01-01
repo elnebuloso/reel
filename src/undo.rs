@@ -14,7 +14,7 @@ use chrono::DateTime;
 
 use crate::check::{self, Films, Stopped};
 use crate::output::{Exit, Level, Mark, Output, Summary, counted, quoted};
-use crate::sidecar::{self, FACTS, FILM, HEALTH, UNDO};
+use crate::sidecar::{self, FACTS, FILE, HEALTH, UNDO};
 use crate::yaml::Value;
 use crate::{chapters, checksum, cli, config, repair};
 
@@ -287,7 +287,7 @@ pub fn run(args: &cli::Undo, output: &Output) -> Exit {
     let video = &args.path;
     let shown = video.display().to_string();
     if !sidecar::path_for(video).exists() {
-        let why = "reel has not changed this film: it has no sidecar";
+        let why = "reel has not changed this video file: it has no sidecar";
         return refused(output, &shown, why);
     }
     let mut films = Films::new(Path::new(""), false, args.dry_run, output);
@@ -318,7 +318,7 @@ fn take_back(
 ) -> Result<Exit, String> {
     let mut ways = ways_back(data);
     let last = ways.pop().ok_or(
-        "no way back: reel keeps none for this film – it changed nothing, or every change was \
+        "no way back: reel keeps none for this video file – it changed nothing, or every change was \
          taken back or given up",
     )?;
     let kind = text(last.get("did")).to_string();
@@ -357,9 +357,9 @@ fn take_back(
         keep(&mut data, now);
         if let Back::Restored(sum) = &back {
             let facts = sidecar::video_facts(video).map_err(|error| error.to_string())?;
-            let mut film = sidecar::film_entry(&facts);
+            let mut film = sidecar::file_entry(&facts);
             film.set("checksum", check::checksum_entry(sum.clone()));
-            data.set(FILM, film);
+            data.set(FILE, film);
             if kind == repair::BLOCK {
                 // what was measured belonged to the repaired film; the old one's is not kept
                 data.remove(FACTS);
@@ -401,7 +401,7 @@ fn take_back(
                 Level::Warning,
                 Mark::Waiting,
                 &format!(
-                    "{shown}  facts and health went with the repaired film – reel check measures \
+                    "{shown}  facts and health went with the repaired video file – reel check measures \
                      it anew, and its old finding comes back"
                 ),
             );
@@ -409,7 +409,9 @@ fn take_back(
                 .parent()
                 .filter(|folder| !folder.as_os_str().is_empty());
             let folder = quoted(&folder.unwrap_or(Path::new(".")).display().to_string());
-            Some(format!("reel check {folder}  (measures the film anew)"))
+            Some(format!(
+                "reel check {folder}  (measures the video file anew)"
+            ))
         }
         _ => ways
             .last()
@@ -435,8 +437,8 @@ fn chapters_back(video: &Path, way: &Value, dry_run: bool) -> Result<Back, Strin
     let (before, _) = checksums(video, &undo).map_err(|error| error.to_string())?;
     if before != undo.checksum {
         return Err(
-            "the film changed since reel wrote its chapters – the way back would not lead to the \
-             film from before; reel undo --forget gives it up"
+            "the video file changed since reel wrote its chapters – the way back would not lead to the \
+             video file from before; reel undo --forget gives it up"
                 .into(),
         );
     }
@@ -471,7 +473,7 @@ fn repair_back(video: &Path, data: &Value, way: &Value, dry_run: bool) -> Result
     }
     let root = config::find_root(video)
         .map_err(io)?
-        .ok_or(format!("no {} above the film", config::FOLDER))?;
+        .ok_or(format!("no {} above the video file", config::FOLDER))?;
     let kept = root.join(original);
     let film = fs::metadata(video).map_err(io)?;
     match fs::metadata(&kept) {
@@ -479,7 +481,7 @@ fn repair_back(video: &Path, data: &Value, way: &Value, dry_run: bool) -> Result
             // reel stopped before the old original got its second name, or after it came back
             if checksum::of(video).map_err(io)? == sum {
                 return Ok(Back::Already(
-                    "the film is the one from before the repair already".into(),
+                    "the video file is the one from before the repair already".into(),
                 ));
             }
             return Err(format!(
@@ -493,7 +495,7 @@ fn repair_back(video: &Path, data: &Value, way: &Value, dry_run: bool) -> Result
                 fs::remove_file(&kept).map_err(io)?;
             }
             return Ok(Back::Already(
-                "reel stopped before the repaired film took its place – the film is the one from \
+                "reel stopped before the repaired video file took its place – the video file is the one from \
                  before the repair"
                     .into(),
             ));
@@ -502,11 +504,11 @@ fn repair_back(video: &Path, data: &Value, way: &Value, dry_run: bool) -> Result
     }
     let facts = sidecar::video_facts(video).map_err(io)?;
     if !data
-        .get(FILM)
+        .get(FILE)
         .is_some_and(|film| sidecar::describes_file(film, &facts))
     {
         return Err(
-            "the film changed since reel repaired it – the old original would throw that away; \
+            "the video file changed since reel repaired it – the old original would throw that away; \
              reel undo --forget gives the way back up"
                 .into(),
         );
@@ -605,7 +607,7 @@ mod tests {
     #[test]
     fn a_change_is_taken_back_from_its_end_and_from_every_step_on_the_way() {
         let root = scratch("undo_every_step");
-        let film = root.join("film");
+        let film = root.join("video file");
         let original: Vec<u8> = (0..=255u8).cycle().take(1000).collect();
         let change = Change {
             length: 1000,
@@ -694,7 +696,7 @@ mod tests {
         run(&args, &quiet())
     }
 
-    /// `Film/a.mp4` below a collection with `.reel/`, holding `bytes`, and a sidecar whose `film`
+    /// `Film/a.mp4` below a collection with `.reel/`, holding `bytes`, and a sidecar whose `file`
     /// describes it and that keeps `ways`.
     fn film_with(test: &str, bytes: &[u8], ways: Vec<Value>) -> PathBuf {
         let root = scratch(test);
@@ -704,7 +706,7 @@ mod tests {
         fs::write(&video, bytes).unwrap();
         let mut data = sidecar::initial_metadata();
         let facts = sidecar::video_facts(&video).unwrap();
-        data.set(FILM, sidecar::film_entry(&facts));
+        data.set(FILE, sidecar::file_entry(&facts));
         data.set(HEALTH, load("level: structure\n").unwrap());
         keep(&mut data, ways);
         sidecar::write(&sidecar::path_for(&video), &data).unwrap();
@@ -771,7 +773,7 @@ mod tests {
         push(&mut data, way(chapters::BLOCK, way_back.entry()));
         data.set(chapters::BLOCK, load("how: in-place\n").unwrap());
         sidecar::write(&sidecar::path_for(&video), &data).unwrap();
-        // the sidecar holds the way back, the film only the first step: `film` is the old one
+        // the sidecar holds the way back, the film only the first step: `file` is the old one
         let first = Change {
             length: 1000,
             steps: change.steps[..1].to_vec(),
@@ -815,7 +817,7 @@ mod tests {
         assert_eq!(
             fs::read(&video).unwrap(),
             bent,
-            "a film changed since stays"
+            "a video file changed since stays"
         );
         assert_eq!(ways_back(&data_of(&video)).len(), 1);
     }
@@ -823,7 +825,7 @@ mod tests {
     #[test]
     fn an_old_original_comes_back_only_while_it_and_the_film_are_what_the_sidecar_says() {
         let old = b"the old original".to_vec();
-        let new = b"the repaired film".to_vec();
+        let new = b"the repaired video file".to_vec();
         let original = ".reel/originals/Film/a.mp4";
         let at = |video: &Path| video.parent().unwrap().parent().unwrap().join(original);
 
@@ -837,7 +839,7 @@ mod tests {
         assert_eq!(
             data.get(HEALTH),
             None,
-            "the health of the repaired film is gone"
+            "the health of the repaired video file is gone"
         );
         let facts = sidecar::video_facts(&video).unwrap();
         assert_eq!(
@@ -850,7 +852,7 @@ mod tests {
         fs::write(at(&video), b"the old 0riginal").unwrap();
         assert_eq!(undo(&video, false, false), Exit::Failed);
         fs::write(at(&video), &old).unwrap();
-        fs::write(&video, b"the film, edited").unwrap();
+        fs::write(&video, b"the video file, edited").unwrap();
         assert_eq!(undo(&video, false, false), Exit::Failed);
         assert_eq!(fs::read(at(&video)).unwrap(), old);
         assert_eq!(ways_back(&data_of(&video)).len(), 1);
@@ -897,7 +899,7 @@ mod tests {
 
     #[test]
     fn forgetting_gives_up_every_way_back_and_deletes_the_old_originals() {
-        let new = b"the repaired film".to_vec();
+        let new = b"the repaired video file".to_vec();
         let chapters = Undo {
             length: 3,
             mtime: "2026-12-22T15:24:20Z".into(),

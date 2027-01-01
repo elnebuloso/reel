@@ -20,7 +20,7 @@ use crate::config::{Config, Intervals, Setting, Source};
 use crate::due::{self, Budget, Need, Why};
 use crate::output::{Exit, Level, Mark, Meter, Output, Summary, counted, quoted, span};
 use crate::show::OUTDATED;
-use crate::sidecar::{self, FACTS, FILM, Facts, HEALTH, Looked, Trouble};
+use crate::sidecar::{self, FACTS, FILE, Facts, HEALTH, Looked, Trouble};
 use crate::verify::{self, Stop, Unchecked, Verdict};
 use crate::yaml::Value;
 use crate::{chapters, checksum, copies, mp4, probe, repair, show};
@@ -78,11 +78,11 @@ fn false_finding(video: &Path, health: &Value) -> bool {
         && probe::unread(video).is_some()
 }
 
-/// The checksum `film` holds for the file lying there and when it was taken, where it holds one
+/// The checksum `file` holds for the file lying there and when it was taken, where it holds one
 /// this reel can compare.
 pub fn recorded_checksum(data: &Value, facts: &Facts) -> Option<(String, String)> {
     let film = data
-        .get(FILM)
+        .get(FILE)
         .filter(|film| sidecar::describes_file(film, facts))?;
     let sum = film.get("checksum")?;
     if sum.get("algorithm") != Some(&Value::Str(checksum::ALGORITHM.into())) {
@@ -279,7 +279,9 @@ impl Films<'_> {
                 format!("{shown}  {why}, would be set aside as {name} and measured anew")
             }
             (false, false) => {
-                format!("{shown}  {why}, set aside as {name}; reel check measures the film anew")
+                format!(
+                    "{shown}  {why}, set aside as {name}; reel check measures the video file anew"
+                )
             }
             (false, true) => format!("{shown}  {why}, would be set aside as {name}"),
         };
@@ -587,13 +589,13 @@ pub fn run(check: &Check, config: &Config, output: &Output) -> Exit {
         let findings = counted(films.findings, "new finding", "new findings");
         films.leads.next(&path, &findings)
     } else if tally.left > 0 {
-        let left = counted(tally.left, "film", "films");
+        let left = counted(tally.left, "video file", "video files");
         Some(format!("{}  ({left} still due)", command(level, &path)))
     } else if tally.known > 0 {
         let findings = counted(tally.known, "known finding", "known findings");
         tally.leads.next(&path, &findings)
     } else if tally.waiting + tally.outdated > 0 {
-        let waiting = counted(tally.waiting + tally.outdated, "film", "films");
+        let waiting = counted(tally.waiting + tally.outdated, "video file", "video files");
         // A shallower check would take the place of a full one.
         let level = if tally.outdated > 0 {
             CheckLevel::Full
@@ -604,7 +606,7 @@ pub fn run(check: &Check, config: &Config, output: &Output) -> Exit {
     } else {
         None
     };
-    let mut checked = counted(tally.films, "film", "films");
+    let mut checked = counted(tally.films, "video file", "video files");
     if tally.copies > 0 {
         checked += &format!(
             " and {}",
@@ -623,8 +625,8 @@ pub fn run(check: &Check, config: &Config, output: &Output) -> Exit {
             (
                 Mark::Changing,
                 label(
-                    "sidecars removed (film gone)",
-                    "sidecars to remove (film gone)",
+                    "sidecars removed (video file gone)",
+                    "sidecars to remove (video file gone)",
                 ),
                 tally.removed,
             ),
@@ -741,7 +743,7 @@ fn walk(
             "budget {} ({}) · {} due",
             span(limit),
             plan.budget.source.name(),
-            counted(due.films(), "film", "films")
+            counted(due.films(), "video file", "video files")
         );
         films.output.log(Level::Info, Mark::Skipped, &said);
     }
@@ -875,7 +877,7 @@ pub fn work(
             "budget {} ({}) reached · {} still due – the next run goes on",
             span(plan.budget.value.unwrap_or_default()),
             plan.budget.source.name(),
-            counted(left, "film", "films")
+            counted(left, "video file", "video files")
         );
         output.log(Level::Info, Mark::Skipped, &said);
         tally.left = left;
@@ -893,7 +895,7 @@ pub fn work(
         } else {
             "removed"
         };
-        let said = format!("{shown}  the film is gone, sidecar {removing}");
+        let said = format!("{shown}  the video file is gone, sidecar {removing}");
         output.log(Level::Info, Mark::Changing, &said);
         tally.removed += 1;
         if !dry_run {
@@ -1309,12 +1311,12 @@ pub fn measure(
                 } else {
                     sidecar::put(data, &facts, HEALTH, entry.clone());
                 }
-                // `put` has left a `film` describing the file lying there.
+                // `put` has left a `file` describing the file lying there.
                 if let (Ok(value), None, true, Some(mut film)) =
-                    (sum, entry.get("error"), fresh, data.get(FILM).cloned())
+                    (sum, entry.get("error"), fresh, data.get(FILE).cloned())
                 {
                     film.set("checksum", checksum_entry(value));
-                    data.set(FILM, film);
+                    data.set(FILE, film);
                 }
                 (entry, data.get(HEALTH).and_then(unchecked))
             })?;
@@ -1465,9 +1467,9 @@ fn compare(
     let Some((value, at)) = recorded else {
         if let Ok(value) = sum {
             amend(&target, |data| {
-                if let Some(mut film) = data.get(FILM).cloned() {
+                if let Some(mut film) = data.get(FILE).cloned() {
                     film.set("checksum", checksum_entry(value));
-                    data.set(FILM, film);
+                    data.set(FILE, film);
                 }
             })?;
             tally.summed += 1;
@@ -1525,7 +1527,7 @@ mod tests {
     use super::*;
     use crate::collection::tests::scratch;
 
-    const FILM: &str = "film:\n  size: 17\n  mtime: '2026-12-22T15:24:20Z'\n";
+    const FILE: &str = "file:\n  size: 17\n  mtime: '2026-12-22T15:24:20Z'\n";
 
     fn facts() -> Facts {
         Facts {
@@ -1663,7 +1665,7 @@ mod tests {
         let root = scratch("leads_review");
         let cover = "error: x\nmessages:\n- count: 1\n  text: '[mjpeg] EOI missing, emulating'\n";
         let film = root.join("a.mp4");
-        fs::write(&film, "film").unwrap();
+        fs::write(&film, "video file").unwrap();
         let mut leads = Leads::default();
         leads.note(&film, Some(&data(cover)));
         fs::create_dir(root.join(".repair")).unwrap();
@@ -1687,7 +1689,7 @@ mod tests {
         let target = scratch("update_meanwhile").join("a.mp4.reel");
         fs::write(
             &target,
-            format!("reel: 1\nrating: 5\n{FILM}facts:\n  version: 1\n"),
+            format!("reel: 1\nrating: 5\n{FILE}facts:\n  version: 1\n"),
         )
         .unwrap();
 
@@ -1695,7 +1697,7 @@ mod tests {
 
         assert_eq!(
             fs::read_to_string(&target).unwrap(),
-            format!("reel: 1\n{FILM}facts:\n  version: 2\nrating: 5\n")
+            format!("reel: 1\n{FILE}facts:\n  version: 2\nrating: 5\n")
         );
     }
 
@@ -1722,7 +1724,7 @@ mod tests {
             still_open(&data("reel: 1\n"), &facts(), false, false),
             [HEALTH, FACTS]
         );
-        let checked = format!("reel: 1\n{FILM}{}", health(""));
+        let checked = format!("reel: 1\n{FILE}{}", health(""));
         assert_eq!(still_open(&data(&checked), &facts(), false, false), [FACTS]);
         assert!(
             still_open(
@@ -1733,7 +1735,7 @@ mod tests {
             )
             .is_empty()
         );
-        let found = format!("reel: 1\n{FILM}{}", health("  error: bent\n"));
+        let found = format!("reel: 1\n{FILE}{}", health("  error: bent\n"));
         assert!(still_open(&data(&found), &facts(), false, false).is_empty());
         let failed_facts = format!("{checked}{measured}  error: no\n");
         assert_eq!(
@@ -1750,7 +1752,7 @@ mod tests {
     #[test]
     fn only_a_deep_run_takes_an_entry_of_another_level_for_one_still_to_make() {
         let entry = |level: &str| {
-            format!("reel: 1\n{FILM}health:\n  version: 3\n{level}facts:\n  version: 1\n")
+            format!("reel: 1\n{FILE}health:\n  version: 3\n{level}facts:\n  version: 1\n")
         };
         let quick = entry("  level: quick\n");
         let quick_finding = entry("  level: quick\n  error: bent\n");

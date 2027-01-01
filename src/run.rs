@@ -223,9 +223,9 @@ fn go(args: &cli::Run, output: &Output, started: DateTime<Utc>) -> Result<Exit, 
     );
 
     if first && !args.dry_run {
-        let films = counted(tally.films, "film", "films");
+        let films = counted(tally.films, "video file", "video files");
         let what = format!(
-            "{} has no .reel/ yet: this first run creates it and a sidecar beside every film · {films}",
+            "{} has no .reel/ yet: this first run creates it and a sidecar beside every video file · {films}",
             home.display()
         );
         output.log(Level::Info, Mark::Waiting, &what);
@@ -347,7 +347,7 @@ fn go(args: &cli::Run, output: &Output, started: DateTime<Utc>) -> Result<Exit, 
         let findings = counted(known, "known finding", "known findings");
         known_leads.next(&shown, &findings)
     } else if unchecked > 0 {
-        let films = counted(unchecked, "film", "films");
+        let films = counted(unchecked, "video file", "video files");
         Some(format!("reel check {shown}  ({films} to check first)"))
     } else {
         None
@@ -356,7 +356,7 @@ fn go(args: &cli::Run, output: &Output, started: DateTime<Utc>) -> Result<Exit, 
         headline: format!(
             "{} {}",
             label("Ran over", "Would run over"),
-            counted(tally.films, "film", "films")
+            counted(tally.films, "video file", "video files")
         ),
         rows: vec![
             (Mark::Broken, "new findings".into(), films.findings),
@@ -388,8 +388,8 @@ fn go(args: &cli::Run, output: &Output, started: DateTime<Utc>) -> Result<Exit, 
             (
                 Mark::Changing,
                 label(
-                    "sidecars removed (film gone)",
-                    "sidecars to remove (film gone)",
+                    "sidecars removed (video file gone)",
+                    "sidecars to remove (video file gone)",
                 ),
                 tally.removed,
             ),
@@ -542,7 +542,7 @@ fn to_do<T>(videos: &[PathBuf], writer: &copies::Writer<T>) -> (Vec<PathBuf>, St
 /// The line that tells what the run has before it: films, those due, how long they take and
 /// when the budget ends.
 fn estimate(films: usize, due: Option<&check::Due>, limit: Option<Duration>) -> String {
-    let mut text = counted(films, "film", "films");
+    let mut text = counted(films, "video file", "video files");
     if let Some(due) = due {
         let (bytes, takes) = due.estimate();
         text += &match (due.films(), takes) {
@@ -862,7 +862,7 @@ mod tests {
         fs::write(&kept, "old").unwrap();
         fs::write(home.join(".reel/originals/.ignore"), "").unwrap();
         fs::create_dir_all(home.join("Film")).unwrap();
-        fs::write(home.join("Film/a.mp4"), "film").unwrap();
+        fs::write(home.join("Film/a.mp4"), "video file").unwrap();
         let sidecar = home.join("Film/a.mp4.reel");
         fs::write(
             &sidecar,

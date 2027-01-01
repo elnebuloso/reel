@@ -1,14 +1,14 @@
 # Configuration
 
-The rules of a collection are in `.reel/config.toml` in its root folder. reel looks for `.reel/` from the given
-PATH upwards, the way git looks for `.git/`: a single folder or film below the root also gets the configuration
-of its collection. Without the file the defaults apply.
+The rules of a collection are in `.reel/config.toml` in its root folder. reel looks for `.reel/` from the given PATH
+upwards, the way git looks for `.git/`: a single folder or video file below the root also gets the configuration of
+its collection. Without the file the defaults apply.
 
 Every key is named like the option of `reel run`. An option on the command line wins over the file
 (`reel check --level full` beats `check = "structure"`).
 
 ```toml
-# Files with these extensions are the films of the collection, with or without a dot, in upper or
+# Files with these extensions are the video files of the collection, with or without a dot, in upper or
 # lower case. --ext replaces the whole list. Default: only mp4.
 ext = ["mp4", "mkv"]
 
@@ -16,11 +16,11 @@ ext = ["mp4", "mkv"]
 # structure for reel check.
 check = "structure"
 
-# After this long a run starts no further film; the next one goes on. Without it: no limit.
+# After this long a run starts no further video file; the next one goes on. Without it: no limit.
 # A duration such as 90m, 2h, 1h30m or 90d.
 budget = "2h"
 
-# How many films reel checks at once from one disk. Default: one per core of the machine.
+# How many video files reel checks at once from one disk. Default: one per core of the machine.
 jobs = 4
 
 # low: reel run leaves processor and disk to all other programs first and takes what they leave
@@ -42,8 +42,8 @@ keep-free = "10GB"
 # deletes it. Default: 30d.
 keep-originals = "14d"
 
-# When a film already checked is due again at a level. Default: bitrot every 30 days, structure
-# and full only once the film changes. In TOML a table comes last: whatever follows it belongs
+# When a video file already checked is due again at a level. Default: bitrot every 30 days, structure
+# and full only once the video file changes. In TOML a table comes last: whatever follows it belongs
 # to it.
 [intervals]
 bitrot = "30d"
@@ -53,7 +53,7 @@ full = "365d"
 A typing error stops the command before it writes anything, and names the line and a suggestion:
 
 ```
-✗ /srv/films/.reel/config.toml:9: unknown key `chapter` — did you mean `chapters`?
+✗ /srv/videos/.reel/config.toml:9: unknown key `chapter` — did you mean `chapters`?
 ```
 
 ## Which command reads which key
@@ -69,8 +69,8 @@ A typing error stops the command before it writes anything, and names the line a
 
 ## Notes on single keys
 
-- **`ext`:** A film you name yourself is taken with any extension. If you remove an extension, reel no longer
-  sees its films; their sidecars stay and count again as soon as the extension is back.
+- **`ext`:** A video file you name yourself is taken with any extension. If you remove an extension, reel no longer
+  sees its video files; their sidecars stay and count again as soon as the extension is back.
 - **`chapters`, `repair`:** `in-place` works like `reel chapters --in-place` and `reel repair --in-place`;
   `--copy` still writes a copy.
 - **`off`** applies only to `reel run`. With `check = "off"`, a `reel check` called by hand checks with
