@@ -15,7 +15,7 @@
 //! depth, skip flag and intra mode of the blocks around, and the CABAC contexts.
 
 use crate::bitstream::Bits;
-use crate::cabac::{Cabac, context};
+use crate::cabac::{Cabac, PEEKED, context};
 
 use super::contexts::INIT_VALUES;
 use super::ps::{Pps, Sps};
@@ -127,8 +127,23 @@ const MODE_422: [u8; 35] = [
     26, 27, 27, 28, 28, 29, 29, 30, 31,
 ];
 
-/// A scan as (x, y) by position.
-type Table = &'static [(u8, u8)];
+/// The rows of `CTX_IDX_MAP` in the order each `Scan` reads a group, so the next bin needs no
+/// coordinates.
+const SIG_CTX: [[[u8; 16]; 5]; 3] = {
+    let mut table = [[[0u8; 16]; 5]; 3];
+    let mut i = 0;
+    while i < 3 * 5 * 16 {
+        let (scan, row, n) = (i / 80, i / 16 % 5, i % 16);
+        let (x, y) = match scan {
+            0 => DIAG_4X4[n],
+            1 => HORIZ_4X4[n],
+            _ => (HORIZ_4X4[n].1, HORIZ_4X4[n].0),
+        };
+        table[scan][row][n] = CTX_IDX_MAP[row * 16 + y as usize * 4 + x as usize];
+        i += 1;
+    }
+    table
+};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Scan {
@@ -416,7 +431,7 @@ impl Ctu<'_, '_> {
     }
 
     fn bypass_bits(&mut self, count: u32) -> u32 {
-        (0..count).fold(0, |value, _| value << 1 | self.engine.bypass())
+        self.engine.bypass_bits(count)
     }
 
     fn cell(&self, x: u32, y: u32) -> Cell {
@@ -1104,7 +1119,7 @@ impl Ctu<'_, '_> {
         }
         let (last_x_cg, last_y_cg) = (last_x >> 2, last_y >> 2);
         let size = 1u32 << log2;
-        let (groups, offsets, mut num_coeff): (Table, Table, u32) = match scan {
+        let (groups, mut num_coeff): (&[(u8, u8)], u32) = match scan {
             Scan::Diagonal => {
                 let within = u32::from(DIAG_4X4_INV[(last_y & 3) as usize][(last_x & 3) as usize]);
                 let (groups, group): (&[(u8, u8)], u32) = match size {
@@ -1122,10 +1137,10 @@ impl Ctu<'_, '_> {
                         DIAG_8X8_INV[last_y_cg as usize][last_x_cg as usize].into(),
                     ),
                 };
-                (groups, &DIAG_4X4, within + (group << 4))
+                (groups, within + (group << 4))
             }
-            Scan::Horizontal => (&HORIZ_2X2, &HORIZ_4X4, horizontal_position(last_x, last_y)),
-            Scan::Vertical => (&HORIZ_2X2, &HORIZ_4X4, horizontal_position(last_y, last_x)),
+            Scan::Horizontal => (&HORIZ_2X2, horizontal_position(last_x, last_y)),
+            Scan::Vertical => (&HORIZ_2X2, horizontal_position(last_y, last_x)),
         };
         // the vertical scan is the horizontal one with x and y swapped
         let swap = scan == Scan::Vertical;
@@ -1150,6 +1165,9 @@ impl Ctu<'_, '_> {
                 && transform_skip
                 && (pred_mode == 10 || pred_mode == 26))
             || explicit_rdpcm;
+        // the engine on the stack, so its state stays in registers through the block
+        let mut engine = self.engine;
+        let contexts = &mut self.contexts;
         for i in (0..=last_subset as usize).rev() {
             let (x_cg, y_cg) = at(groups, i);
             let (xg, yg) = (x_cg as usize, y_cg as usize);
@@ -1162,18 +1180,20 @@ impl Ctu<'_, '_> {
                 if yg + 1 < groups_side {
                     ctx += usize::from(coded_groups[xg][yg + 1]);
                 }
-                coded_groups[xg][yg] =
-                    self.bin(SIG_GROUP + ctx.min(1) + if chroma { 2 } else { 0 });
+                coded_groups[xg][yg] = engine
+                    .decision(&mut contexts[SIG_GROUP + ctx.min(1) + if chroma { 2 } else { 0 }])
+                    == 1;
                 implicit_non_zero = true;
             } else {
                 coded_groups[xg][yg] =
                     (x_cg == last_x_cg && y_cg == last_y_cg) || (x_cg == 0 && y_cg == 0);
             }
             let last_scan_pos = num_coeff as i32 - (i as i32) * 16 - 1;
-            let mut positions = [0u8; 16];
+            // a bit for each position read, set where a coefficient is, the last position lowest
+            let mut found = 0u32;
             let mut count = 0;
             let n_end = if i == last_subset as usize {
-                positions[0] = last_scan_pos as u8;
+                found = 1;
                 count = 1;
                 last_scan_pos - 1
             } else {
@@ -1188,15 +1208,15 @@ impl Ctu<'_, '_> {
             }
             if coded_groups[xg][yg] && n_end >= 0 {
                 let mut scf_offset = 0;
-                let map: &[u8] = if ts_context {
+                let row = if ts_context {
                     scf_offset = if chroma { 14 + 27 } else { 40 };
-                    &CTX_IDX_MAP[64..]
+                    4
                 } else {
                     if chroma {
                         scf_offset = 27;
                     }
                     if log2 == 2 {
-                        &CTX_IDX_MAP[..16]
+                        0
                     } else {
                         if !chroma {
                             if x_cg > 0 || y_cg > 0 {
@@ -1210,18 +1230,19 @@ impl Ctu<'_, '_> {
                         } else {
                             scf_offset += if log2 == 3 { 9 } else { 12 };
                         }
-                        &CTX_IDX_MAP[(prev_sig + 1) << 4..]
+                        prev_sig + 1
                     }
                 };
-                for n in (1..=n_end as usize).rev() {
-                    let (x_c, y_c) = at(offsets, n);
-                    let inc = usize::from(map[((y_c << 2) + x_c) as usize]) + scf_offset;
-                    if self.bin(SIG + inc) {
-                        positions[count] = n as u8;
-                        count += 1;
-                        implicit_non_zero = false;
-                    }
+                let map = &SIG_CTX[scan as usize][row];
+                let before = count;
+                for &inc in map[1..=n_end as usize].iter().rev() {
+                    let context = &mut contexts[SIG + usize::from(inc) + scf_offset];
+                    let bin = engine.decision_unforeseen(context);
+                    found = found << 1 | bin;
+                    count += bin as usize;
                 }
+                implicit_non_zero &= count == before;
+                found <<= 1;
                 if !implicit_non_zero {
                     let offset = if ts_context {
                         if chroma { 16 + 27 } else { 42 }
@@ -1230,12 +1251,12 @@ impl Ctu<'_, '_> {
                     } else {
                         2 + scf_offset
                     };
-                    if self.bin(SIG + offset) {
-                        positions[count] = 0;
+                    if engine.decision(&mut contexts[SIG + offset]) == 1 {
+                        found |= 1;
                         count += 1;
                     }
                 } else {
-                    positions[count] = 0;
+                    found |= 1;
                     count += 1;
                 }
             }
@@ -1257,7 +1278,7 @@ impl Ctu<'_, '_> {
             let mut first_greater1 = None;
             for (m, flag) in greater1.iter_mut().enumerate().take(count.min(8)) {
                 let inc = (ctx_set << 2) + greater1_ctx + if chroma { 16 } else { 0 };
-                *flag = self.bin(GREATER1 + inc);
+                *flag = engine.decision(&mut contexts[GREATER1 + inc]) == 1;
                 if *flag {
                     greater1_ctx = 0;
                     first_greater1.get_or_insert(m);
@@ -1267,16 +1288,17 @@ impl Ctu<'_, '_> {
             }
             let mut greater2 = false;
             if first_greater1.is_some() {
-                greater2 = self.bin(GREATER2 + ctx_set + if chroma { 4 } else { 0 });
+                let inc = ctx_set + if chroma { 4 } else { 0 };
+                greater2 = engine.decision(&mut contexts[GREATER2 + inc]) == 1;
             }
-            let sign_hidden =
-                !sign_hidden_off && i32::from(positions[0]) - i32::from(positions[count - 1]) >= 4;
+            let distance = found.ilog2() - found.trailing_zeros();
+            let sign_hidden = !sign_hidden_off && distance >= 4;
             let signs = if pps.sign_data_hiding && sign_hidden {
                 count - 1
             } else {
                 count
             };
-            self.bypass_bits(signs as u32);
+            engine.bypass_bits(signs as u32);
             let mut rice_init = false;
             for m in 0..count {
                 // the first eight carry greater-than flags; the rest are read in full
@@ -1291,7 +1313,7 @@ impl Ctu<'_, '_> {
                 let Some(base) = remaining_needed else {
                     continue;
                 };
-                let remaining = self.coeff_abs_level_remaining(rice);
+                let remaining = coeff_abs_level_remaining(&mut engine, rice, self.said);
                 let level = i64::from(base) + remaining;
                 if rice < 62 && level > (3i64 << rice) {
                     rice = if sps.persistent_rice_adaptation {
@@ -1311,27 +1333,39 @@ impl Ctu<'_, '_> {
                 }
             }
         }
+        self.engine = engine;
     }
+}
 
-    fn coeff_abs_level_remaining(&mut self, rice: u32) -> i64 {
-        // shortcut: a Rice parameter past 31, which only persistent adaptation on a broken
-        // stream reaches, reads 31 bits; ffmpeg's shift is undefined there
-        let rice = rice.min(31);
-        let mut prefix = 0;
-        while prefix < 31 && self.bypass() {
-            prefix += 1;
-        }
-        if prefix < 3 {
-            return (i64::from(prefix) << rice) + i64::from(self.bypass_bits(rice));
-        }
-        let extra = prefix - 3;
-        if prefix == 31 || extra + rice > 16 + 6 {
-            self.said.push(format!("CABAC_MAX_BIN : {prefix}"));
-            return 0;
-        }
-        let suffix = i64::from(self.bypass_bits(extra + rice));
-        (((1i64 << extra) + 3 - 1) << rice) + suffix
+#[inline(always)]
+fn coeff_abs_level_remaining(engine: &mut Cabac, rice: u32, said: &mut Vec<String>) -> i64 {
+    // shortcut: a Rice parameter past 31, which only persistent adaptation on a broken
+    // stream reaches, reads 31 bits; ffmpeg's shift is undefined there
+    let rice = rice.min(31);
+    let bins = engine.peek_bypass();
+    let mut prefix = (bins << (32 - PEEKED)).leading_ones();
+    let extra = prefix.saturating_sub(3);
+    let length = prefix + 1 + extra + rice;
+    if length <= PEEKED {
+        engine.skip_bypass(bins, length);
+        let suffix = bins >> (PEEKED - length) & ((1 << (extra + rice)) - 1);
+        return (i64::from((1 << extra) - 1 + prefix - extra) << rice) + i64::from(suffix);
     }
+    // a code longer than what was peeked
+    prefix = 0;
+    while prefix < 31 && engine.bypass() == 1 {
+        prefix += 1;
+    }
+    if prefix < 3 {
+        return (i64::from(prefix) << rice) + i64::from(engine.bypass_bits(rice));
+    }
+    let extra = prefix - 3;
+    if prefix == 31 || extra + rice > 16 + 6 {
+        said.push(format!("CABAC_MAX_BIN : {prefix}"));
+        return 0;
+    }
+    let suffix = i64::from(engine.bypass_bits(extra + rice));
+    (((1i64 << extra) + 3 - 1) << rice) + suffix
 }
 
 /// The scan of a 4x4 or 8x8 intra block by its prediction mode (7.4.9.11).
@@ -1370,6 +1404,52 @@ mod tests {
         );
         assert_eq!(DIAG_4X4_INV[0], [0, 2, 5, 9]);
         assert_eq!(DIAG_8X8_INV[7], [28, 36, 43, 49, 54, 58, 61, 63]);
+    }
+
+    /// coeff_abs_level_remaining read bin by bin.
+    fn remaining_by_bins(engine: &mut Cabac, rice: u32) -> Option<i64> {
+        let mut prefix = 0;
+        while prefix < 31 && engine.bypass() == 1 {
+            prefix += 1;
+        }
+        let extra = u32::saturating_sub(prefix, 3);
+        if prefix == 31 || (prefix >= 3 && extra + rice > 22) {
+            return None;
+        }
+        let suffix = (0..extra + rice).fold(0, |value, _| value << 1 | engine.bypass());
+        let base = if prefix < 3 {
+            i64::from(prefix)
+        } else {
+            (1 << extra) + 2
+        };
+        Some((base << rice) + i64::from(suffix))
+    }
+
+    #[test]
+    fn a_level_read_at_once_is_the_one_read_bin_by_bin() {
+        // from all ones to none, so codes of every length come up, too long ones as well
+        for ones in [0xFFu8, 0xFE, 0xF0, 0x80, 0x00] {
+            for rice in [0, 1, 4, 9, 16, 31] {
+                let stream: Vec<u8> = (0..2000u32)
+                    .map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8 | ones)
+                    .map(|byte| if byte == 0xFF { ones } else { byte })
+                    .collect();
+                // starts at an offset a whole slice may have
+                let stream = [vec![0x12], stream].concat();
+                let mut single = Cabac::new(&stream, 0);
+                let mut batch = Cabac::new(&stream, 0);
+                while single.position() < stream.len() * 8 {
+                    let mut said = Vec::new();
+                    let want = remaining_by_bins(&mut single, rice);
+                    let got = coeff_abs_level_remaining(&mut batch, rice, &mut said);
+                    assert_eq!(
+                        (got, said.len()),
+                        (want.unwrap_or(0), usize::from(want.is_none()))
+                    );
+                    assert_eq!(batch.position(), single.position());
+                }
+            }
+        }
     }
 
     #[test]

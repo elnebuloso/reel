@@ -105,30 +105,34 @@ const NEXT_LPS: [u8; 128] = {
     next
 };
 
-/// The renormalisation shift that brings a codIRange below 512 back to 256 or more.
-const RENORM: [u8; 512] = {
-    let mut shift = [0u8; 512];
-    let mut range = 1;
+/// `2^34 / codIRange`, rounded up, to divide by a range with one multiplication. Exact for every
+/// dividend below 2^25: the rounding adds less than `dividend * range / 2^34 < 1` to the dividend.
+const RECIPROCAL: [u32; 512] = {
+    let mut table = [0u32; 512];
+    let mut range = 256;
     while range < 512 {
-        let mut n = 0;
-        while range << n < 256 {
-            n += 1;
-        }
-        shift[range] = n;
+        table[range] = ((1u64 << 34) / range as u64 + 1) as u32;
         range += 1;
     }
-    shift
+    table
 };
 
-/// rangeTabLPS flattened to `pStateIdx << 2 | qCodIRangeIdx`.
-const LPS: [u8; 256] = {
-    let mut flat = [0u8; 256];
-    let mut i = 0;
-    while i < 256 {
-        flat[i] = RANGE_LPS[i >> 2][i & 3];
-        i += 1;
+/// The most bypass bins `peek_bypass` gives at once.
+pub const PEEKED: u32 = 16;
+
+/// All a decision needs by context byte: the four entries of rangeTabLPS in the low bytes, then
+/// the context after a most and after a least probable symbol.
+const STEP: [u64; 128] = {
+    let mut table = [0u64; 128];
+    let mut s = 0;
+    while s < 128 {
+        let lps = RANGE_LPS[s >> 1];
+        table[s] = u32::from_le_bytes(lps) as u64
+            | (NEXT_MPS[s] as u64) << 32
+            | (NEXT_LPS[s] as u64) << 40;
+        s += 1;
     }
-    flat
+    table
 };
 
 /// The context byte for a preCtxState of 9.3.1.1, which the caller has clipped to 1..=126.
@@ -211,26 +215,48 @@ impl<'a> Cabac<'a> {
     #[inline(always)]
     pub fn decision(&mut self, context: &mut u8) -> u32 {
         let s = usize::from(*context & 0x7F);
-        let lps = u32::from(LPS[(s >> 1) << 2 | ((self.range >> 6) & 3) as usize]);
+        let step = STEP[s];
+        let lps = (step >> ((self.range >> 3) & 24)) as u32 & 0xFF;
         self.range -= lps;
         let scaled = u64::from(self.range) << self.count;
         let bin;
         if self.value < scaled {
             bin = (s & 1) as u32;
-            *context = NEXT_MPS[s];
+            *context = (step >> 32) as u8;
             let shift = i32::from(self.range < 256);
             self.range <<= shift;
             self.count -= shift;
         } else {
             self.value -= scaled;
             bin = (s & 1) as u32 ^ 1;
-            *context = NEXT_LPS[s];
-            let shift = i32::from(RENORM[lps as usize]);
+            *context = (step >> 40) as u8;
+            let shift = lps.leading_zeros() - 23;
             self.range = lps << shift;
-            self.count -= shift;
+            self.count -= shift as i32;
         }
         self.refill();
         bin
+    }
+
+    /// `decision` without a branch: slower where the bin is easy to foresee, faster where it is not
+    /// and the caller does not branch on it either.
+    #[inline(always)]
+    pub fn decision_unforeseen(&mut self, context: &mut u8) -> u32 {
+        let s = u32::from(*context & 0x7F);
+        let step = STEP[s as usize];
+        let lps = (step >> ((self.range >> 3) & 24)) as u32 & 0xFF;
+        let mps = self.range - lps;
+        let scaled = u64::from(mps) << self.count;
+        // all ones for the least probable symbol
+        let least = u64::from(self.value >= scaled).wrapping_neg();
+        self.value -= scaled & least;
+        let range = mps ^ ((mps ^ lps) & least as u32);
+        *context = (step >> 32 >> (least & 8)) as u8;
+        let shift = range.leading_zeros() - 23;
+        self.range = range << shift;
+        self.count -= shift as i32;
+        self.refill();
+        (s ^ least as u32) & 1
     }
 
     /// DecodeBypass (9.3.3.2.3).
@@ -238,12 +264,45 @@ impl<'a> Cabac<'a> {
     pub fn bypass(&mut self) -> u32 {
         self.count -= 1;
         let scaled = u64::from(self.range) << self.count;
-        let bin = u32::from(self.value >= scaled);
-        if bin == 1 {
-            self.value -= scaled;
-        }
+        // without a branch: half of these bins are signs, which nothing foresees
+        let bin = u64::from(self.value >= scaled);
+        self.value -= scaled & bin.wrapping_neg();
         self.refill();
-        bin
+        bin as u32
+    }
+
+    /// The next 16 bypass bins without consuming them, the first one on top. codIRange stays the
+    /// same through bypass bins, so they are the quotient of the offset by it.
+    #[inline(always)]
+    pub fn peek_bypass(&self) -> u32 {
+        let dividend = self.value >> (self.count - PEEKED as i32);
+        let reciprocal = u64::from(RECIPROCAL[(self.range & 511) as usize]);
+        // an offset not below the range, which only a broken slice starts with, reads as ones
+        (dividend.saturating_mul(reciprocal) >> 34).min(0xFFFF) as u32
+    }
+
+    /// Consumes the first `count` of the `bins` that `peek_bypass` gave.
+    #[inline(always)]
+    pub fn skip_bypass(&mut self, bins: u32, count: u32) {
+        self.count -= count as i32;
+        let taken = u64::from(bins >> (PEEKED - count)) * u64::from(self.range);
+        self.value -= taken << self.count;
+        self.refill();
+    }
+
+    /// `count` bypass bins as a number, the first one on top; at most 32.
+    #[inline(always)]
+    pub fn bypass_bits(&mut self, count: u32) -> u32 {
+        let mut value = 0;
+        let mut left = count;
+        while left > 0 {
+            let taken = left.min(PEEKED);
+            let bins = self.peek_bypass();
+            self.skip_bypass(bins, taken);
+            value = (u64::from(value) << taken) as u32 | bins >> (PEEKED - taken);
+            left -= taken;
+        }
+        value
     }
 
     /// DecodeTerminate (9.3.3.2.2). After a 1 the engine stops; `position` then names the bit
@@ -417,6 +476,43 @@ mod tests {
         // the last bit the engine took is the last one the encoder wrote, the stop bit
         assert_eq!(decoder.position(), end);
         assert!(encoder.bits[end - 1]);
+    }
+
+    #[test]
+    fn a_decision_without_a_branch_reads_the_same_bins() {
+        let mut seed = 11;
+        let stream: Vec<u8> = (0..4000).map(|_| noise(&mut seed) as u8).collect();
+        let (mut plain, mut other) = (Cabac::new(&stream, 0), Cabac::new(&stream, 0));
+        let mut contexts = [[context(40), context(70), context(5), context(126)]; 2];
+        while plain.position() < stream.len() * 8 {
+            let which = (noise(&mut seed) % 4) as usize;
+            let want = plain.decision(&mut contexts[0][which]);
+            assert_eq!(other.decision_unforeseen(&mut contexts[1][which]), want);
+            assert_eq!(contexts[0], contexts[1]);
+            assert_eq!(other.position(), plain.position());
+        }
+    }
+
+    #[test]
+    fn bypass_bins_read_at_once_are_those_read_one_by_one() {
+        let mut seed = 13;
+        // an offset of 511, which no whole slice starts with, and ones a slice may start with
+        for start in [0xFF, 0x00, 0x5A, 0xFE] {
+            let mut stream = vec![start; 2];
+            stream.extend((0..4000).map(|_| noise(&mut seed) as u8));
+            let (mut single, mut batch) = (Cabac::new(&stream, 0), Cabac::new(&stream, 0));
+            let mut contexts = [context(60); 2];
+            let rounds = if start == 0xFF { 1 } else { 1500 };
+            for _ in 0..rounds {
+                let count = noise(&mut seed) % 33;
+                let want = (0..count).fold(0, |value, _| value << 1 | single.bypass());
+                assert_eq!(batch.bypass_bits(count), want, "{count} bins");
+                assert_eq!(batch.position(), single.position());
+                // changes the range the next bins are divided by
+                let bin = single.decision(&mut contexts[0]);
+                assert_eq!(batch.decision(&mut contexts[1]), bin);
+            }
+        }
     }
 
     #[test]
