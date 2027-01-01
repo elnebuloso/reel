@@ -295,7 +295,7 @@ impl Offer<'_> {
         }
         let question = format!("Replace the film with the {}?", kind.copy);
         let yes = all
-            || confirm(answers, &question).map_err(|error| {
+            || confirm(answers, &question, false).map_err(|error| {
                 Stopped(format!("{shown}: no answer ({error}) — stopping here"))
             })?;
         if !yes {
@@ -350,10 +350,11 @@ fn throw_out(copy: &Path, folder: &str) -> io::Result<()> {
     copies::clear_away(copy.parent().unwrap_or(Path::new(".")), folder)
 }
 
-/// Yes or no with no as the default: asked again until the answer is one it knows.
-pub fn confirm(answers: &mut impl BufRead, question: &str) -> io::Result<bool> {
+/// Yes or no, with `default` for a bare Enter: asked again until the answer is one it knows.
+pub fn confirm(answers: &mut impl BufRead, question: &str, default: bool) -> io::Result<bool> {
+    let choice = if default { "[Y/n]" } else { "[y/N]" };
     loop {
-        print!("{question} [y/N]: ");
+        print!("{question} {choice}: ");
         io::stdout().flush()?;
         let mut line = String::new();
         if answers.read_line(&mut line)? == 0 {
@@ -361,7 +362,8 @@ pub fn confirm(answers: &mut impl BufRead, question: &str) -> io::Result<bool> {
         }
         match line.trim().to_lowercase().as_str() {
             "y" | "yes" => return Ok(true),
-            "" | "n" | "no" => return Ok(false),
+            "n" | "no" => return Ok(false),
+            "" => return Ok(default),
             _ => println!("Error: invalid input"),
         }
     }

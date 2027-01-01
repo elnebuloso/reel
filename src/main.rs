@@ -1,5 +1,6 @@
 mod aac;
 mod bitstream;
+mod browser;
 mod cabac;
 mod chapters;
 mod check;
@@ -45,6 +46,7 @@ fn command() -> Exit {
         Command::Repair(args) => ("repair", &args.walk.talk),
         Command::Review(args) => ("review", &args.talk),
         Command::Status(args) => ("status", &args.talk),
+        Command::Browser(args) => ("browser", &args.talk),
         Command::Show(args) => ("show", &args.talk),
         Command::Undo(args) => ("undo", &args.talk),
     };
@@ -108,6 +110,9 @@ fn command() -> Exit {
     }
     if let Command::Status(args) = &cli.command {
         return status::run(args, &output);
+    }
+    if let Command::Browser(args) = &cli.command {
+        return browser::run(args, &output);
     }
     if let Command::Show(args) = &cli.command {
         return show::run(args, &output);

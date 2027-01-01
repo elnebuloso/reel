@@ -1,4 +1,6 @@
 use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -36,7 +38,7 @@ fn help_lists_every_command() {
     let help = stdout(&reel(&["--help"]));
 
     for command in [
-        "run", "check", "chapters", "repair", "review", "status", "show", "undo",
+        "run", "check", "chapters", "repair", "review", "status", "browser", "show", "undo",
     ] {
         assert!(
             help.lines()
@@ -57,6 +59,7 @@ fn each_command_offers_its_options() {
         ("repair", &walking[..]),
         ("review", &reviewing[..]),
         ("show", &looking[..]),
+        ("browser", &["--port", "--host", "--ext", "-v", "-q"][..]),
     ] {
         let help = stdout(&reel(&[command, "--help"]));
         for option in options {
@@ -1632,6 +1635,128 @@ fn status_as_json_is_one_object_without_the_time_in_front() {
         text.ends_with("\"old_originals\":{\"count\":0,\"bytes\":0,\"first_expires\":null}}\n"),
         "{text}"
     );
+}
+
+/// A `reel browser` at work on a port of its own, ended with the test.
+struct Serving {
+    child: std::process::Child,
+    address: String,
+}
+
+impl Serving {
+    fn start(folder: &Path) -> Serving {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_reel"))
+            .args(["browser", "--port", "0", folder.to_str().unwrap()])
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("reel runs");
+        let mut line = String::new();
+        BufReader::new(child.stdout.as_mut().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        let address = line.split_once("http://").expect("an address").1;
+        let address = address.split(' ').next().unwrap().to_string();
+        Serving { child, address }
+    }
+
+    fn get(&self, target: &str) -> String {
+        let mut stream = TcpStream::connect(&self.address).unwrap();
+        write!(
+            stream,
+            "GET {target} HTTP/1.1\r\nHost: {}\r\n\r\n",
+            self.address
+        )
+        .unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).unwrap();
+        answer
+    }
+}
+
+impl Drop for Serving {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// Every file below the folder with its content.
+fn everything(folder: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            found.extend(everything(&path));
+        } else {
+            let bytes = fs::read(&path).unwrap();
+            found.push((path, bytes));
+        }
+    }
+    found.sort();
+    found
+}
+
+#[test]
+fn browser_serves_the_collection_as_status_tells_it_and_writes_nothing() {
+    let folder = collection_to_tell("browser");
+    let reports = folder.join(".reel/reports");
+    fs::create_dir(&reports).unwrap();
+    fs::write(reports.join("2026-12-23T02-00-00Z.json"), "{\"head").unwrap();
+    let before = everything(&folder);
+    let status = stdout(&status_in(&folder, &["--json", folder.to_str().unwrap()]));
+    let serving = Serving::start(&folder);
+
+    assert!(serving.get("/").starts_with("HTTP/1.1 200 OK\r\n"));
+    let collection = serving.get("/api/collection");
+    let film = serving.get("/api/film?path=Film%2Fb.mp4");
+
+    // All that status tells comes first, word for word.
+    let status = status.trim_end().strip_suffix('}').unwrap();
+    assert!(collection.contains(status), "{collection}");
+    for part in [
+        r#""running_since":null,"runs":["{\"head"],"#,
+        r#"{"name":"Film/a.mp4","mark":"healthy","state":"healthy","last":"2"#,
+        r#"{"name":"Film/b.mp4","mark":"broken","state":"damaged","last":"2"#,
+        r#"{"name":"Film/c.mp4","mark":"waiting","state":"not checked","last":null,"#,
+    ] {
+        assert!(
+            collection.contains(part),
+            "{part} missing from {collection}"
+        );
+    }
+    assert!(film.contains("Invalid NAL unit size"), "{film}");
+    assert!(before == everything(&folder), "something was written");
+}
+
+#[test]
+fn a_busy_port_without_a_terminal_names_a_free_one_and_fails() {
+    let folder = scratch("browser_port");
+    let held = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = held.local_addr().unwrap().port();
+
+    let result = Command::new(env!("CARGO_BIN_EXE_reel"))
+        .args(["browser", "--port", &port.to_string()])
+        .arg(&folder)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .expect("reel runs");
+
+    assert_eq!(result.status.code(), Some(2));
+    let said = said(&result).concat() + &stderr(&result);
+    assert!(
+        said.contains(&format!("port {port} is in use")) && said.contains("reel browser --port "),
+        "{said}"
+    );
+}
+
+#[test]
+fn ctrl_c_ends_the_browser_without_a_complaint() {
+    let mut serving = Serving::start(&scratch("browser_end"));
+
+    // SAFETY: signals the child started above, which is not waited for yet.
+    unsafe { libc::kill(serving.child.id() as libc::pid_t, libc::SIGINT) };
+
+    assert_eq!(serving.child.wait().unwrap().code(), Some(0));
 }
 
 #[test]

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prints the licenses that go with the static binary: reel's own, and the notices of everything
-# linked into it, which are PyYAML's part of src/yaml.rs, the crates, Rust's standard library and
+# linked into it, which are PyYAML's part of src/yaml.rs, the crates, the typeface, Rust's standard library and
 # musl. Takes the target triple the binary was built for. Fails when a crate brings no license.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -39,6 +39,9 @@ while IFS='|' read -r crate license; do
     section "$name $version ($license)"
     while read -r file; do cat "$file"; done <<<"$files"
 done <<<"$crates"
+
+section "Saira Semi Condensed, the typeface of reel browser"
+cat src/browser/font/OFL.txt
 
 section "musl"
 cat scripts/licenses/musl.txt

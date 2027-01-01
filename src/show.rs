@@ -73,10 +73,10 @@ pub fn run(args: &cli::Show, output: &Output) -> Exit {
 /// What the sidecar tells about a film: the lines, state first; the row the state adds to the
 /// summary, where it is not healthy; and the next step.
 #[derive(Debug, Default, PartialEq)]
-struct Told {
-    lines: Vec<(Mark, String)>,
+pub struct Told {
+    pub lines: Vec<(Mark, String)>,
     row: Option<(Mark, String, usize)>,
-    next: Option<String>,
+    pub next: Option<String>,
 }
 
 impl Told {
@@ -107,7 +107,7 @@ fn folder(video: &Path) -> String {
     quoted(&folder.display().to_string())
 }
 
-fn told<Zone: TimeZone>(video: &Path, looked: &Looked, zone: &Zone) -> Told
+pub fn told<Zone: TimeZone>(video: &Path, looked: &Looked, zone: &Zone) -> Told
 where
     Zone::Offset: Display,
 {

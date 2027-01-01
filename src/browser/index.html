@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0d1824">
+  <title>reel</title>
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <img src="/logo.svg" alt="" width="32" height="32">
+    <span class="name">reel</span>
+    <span class="path" id="path"></span>
+    <nav id="views" aria-label="Views" hidden>
+      <button type="button" id="to-overview">Overview</button>
+      <button type="button" id="to-files">Video files</button>
+    </nav>
+    <span class="last-run" id="last-run"></span>
+  </header>
+  <p class="notice" id="trouble" role="alert" hidden></p>
+  <noscript><p class="notice">This page needs JavaScript. <code>reel status</code> tells the same in a terminal.</p></noscript>
+
+  <main class="reading panel" id="reading">
+    <div class="ring">
+      <svg id="reading-ring" viewBox="0 0 440 440" aria-hidden="true"></svg>
+      <div class="centre" id="reading-bar" role="progressbar" aria-label="Reading the video files" aria-valuemin="0">
+        <span class="big" id="reading-count"></span>
+        <span id="reading-text">Looking for video files</span>
+      </div>
+    </div>
+  </main>
+
+  <main class="nothing panel" id="nothing" hidden>
+    <h1>No video files here yet</h1>
+    <p>reel looks for .mp4 unless told otherwise. Name another kind with <code>--ext</code>, or for good with <code>ext</code> in <code>.reel/config.toml</code>:</p>
+    <div class="command"><code id="nothing-command"></code></div>
+  </main>
+
+  <main class="overview" id="overview" hidden>
+    <h1 class="hidden">Overview</h1>
+    <div class="side">
+      <section class="panel turned-tl">
+        <h2>State</h2>
+        <ul class="legend" id="states"></ul>
+      </section>
+      <section class="panel filling">
+        <h2>Needs you</h2>
+        <ul class="scroll" id="needs" tabindex="-1"></ul>
+      </section>
+    </div>
+    <section class="middle" aria-label="How the collection stands">
+      <div class="ring">
+        <svg id="ring" viewBox="0 0 440 440" role="img"></svg>
+        <p class="centre">
+          <span class="big" id="healthy"></span>
+          <span id="healthy-of"></span>
+        </p>
+      </div>
+    </section>
+    <div class="side">
+      <section class="panel turned-tr">
+        <h2>Last checked</h2>
+        <ul class="legend" id="ages"></ul>
+      </section>
+      <section class="panel filling">
+        <h2>Runs</h2>
+        <ul class="scroll" id="runs" tabindex="0" aria-label="Past runs"></ul>
+      </section>
+    </div>
+    <section class="panel next" aria-label="What to do next">
+      <div id="next"></div>
+      <p id="open"></p>
+    </section>
+  </main>
+
+  <main class="files" id="files" hidden>
+    <h1 class="hidden">Video files</h1>
+    <section class="panel list">
+      <div class="search">
+        <input type="search" id="query" aria-label="Search by folder or name" placeholder="Search by folder or name" autocomplete="off" spellcheck="false">
+        <span id="shown" role="status"></span>
+        <button type="button" class="quiet" id="clear" hidden>Clear filters</button>
+      </div>
+      <div class="found">
+        <form class="facets scroll" id="facets" aria-label="Filters"></form>
+        <div class="scroll" id="table">
+          <table>
+            <thead><tr><th scope="col">Name</th><th scope="col">State</th><th scope="col">Last checked</th><th scope="col">Size</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <p class="none" id="none" hidden>No video file fits these filters.</p>
+        </div>
+      </div>
+    </section>
+    <aside class="panel detail scroll" id="detail" aria-labelledby="detail-name" tabindex="-1" hidden>
+      <div class="detail-head">
+        <h2 id="detail-name"></h2>
+        <button type="button" class="quiet" id="close">Close</button>
+      </div>
+      <p class="folder" id="detail-folder"></p>
+      <div id="detail-told"></div>
+    </aside>
+  </main>
+</body>
+</html>

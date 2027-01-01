@@ -233,7 +233,8 @@ fn go(args: &cli::Run, output: &Output, started: DateTime<Utc>) -> Result<Exit, 
         let yes = if args.yes {
             true
         } else if io::stdin().is_terminal() {
-            review::confirm(&mut io::stdin().lock(), "Start?").map_err(|error| error.to_string())?
+            review::confirm(&mut io::stdin().lock(), "Start?", false)
+                .map_err(|error| error.to_string())?
         } else {
             // Unattended there is nobody to answer, and no config yet to speak for anybody.
             return Err(format!(
@@ -614,6 +615,40 @@ impl Drop for Lock {
     }
 }
 
+/// Since when a run is at work on this machine, by what its lock says. The lock itself is not
+/// tried: holding it for a moment would turn away a run that starts right then.
+///
+/// shortcut: a run on another machine that shares the collection is not seen; its process
+/// cannot be looked up from here.
+pub fn running(reel: &Path) -> Option<String> {
+    let held = fs::read_to_string(reel.join(LOCK)).ok()?;
+    let (pid, since) = held.trim().strip_prefix("pid ")?.split_once(", started ")?;
+    let pid: u32 = pid.parse().ok()?;
+    // A run that died leaves its lock, and its number may be another program's by now, this
+    // one's included.
+    let name = fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;
+    (pid != std::process::id() && name.starts_with("reel")).then(|| since.to_string())
+}
+
+/// The last `count` reports of runs as they were written, newest first.
+pub fn reports(reel: &Path, count: usize) -> Vec<String> {
+    let Ok(entries) = fs::read_dir(reel.join(REPORTS)) else {
+        return Vec::new();
+    };
+    let mut files: Vec<_> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|file| file.extension().is_some_and(|kind| kind == "json"))
+        .collect();
+    // Named by the moment the run started.
+    files.sort_unstable_by(|a, b| b.cmp(a));
+    files
+        .iter()
+        .take(count)
+        .filter_map(|file| fs::read_to_string(file).ok())
+        .collect()
+}
+
 /// Writes the run's report as `.reel/reports/<moment>.json`, `<moment>-2.json` for a second run
 /// within the same second.
 fn report(home: &Path, started: DateTime<Utc>, json: &str) -> Result<(), String> {
@@ -786,6 +821,37 @@ mod tests {
         let mine = fs::read_to_string(reel.join(LOCK)).unwrap();
         assert!(mine.starts_with(&format!("pid {}, started ", std::process::id())));
         drop(taken);
+    }
+
+    #[test]
+    fn a_lock_says_a_run_is_at_work_only_while_its_process_is_a_reel() {
+        let reel = scratch("run_running");
+        assert_eq!(running(&reel), None);
+        let lock = |text: &str| fs::write(reel.join(LOCK), text).unwrap();
+        // The lock of a run that cleared up, one that is no lock, and this very process.
+        lock("");
+        assert_eq!(running(&reel), None);
+        lock("pid x, started 2026-12-23T02:00:00Z\n");
+        assert_eq!(running(&reel), None);
+        lock(&format!(
+            "pid {}, started 2026-12-23T02:00:00Z\n",
+            std::process::id()
+        ));
+        assert_eq!(running(&reel), None);
+    }
+
+    #[test]
+    fn the_newest_reports_come_first_and_no_more_than_asked_for() {
+        let reel = scratch("run_reports");
+        assert!(reports(&reel, 2).is_empty());
+        fs::create_dir(reel.join(REPORTS)).unwrap();
+        for day in ["01", "03", "02"] {
+            let name = format!("2026-12-{day}T02-00-00Z.json");
+            fs::write(reel.join(REPORTS).join(name), day).unwrap();
+        }
+        fs::write(reel.join(REPORTS).join("notes.txt"), "mine").unwrap();
+
+        assert_eq!(reports(&reel, 2), ["03", "02"]);
     }
 
     #[test]

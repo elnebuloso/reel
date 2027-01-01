@@ -1,3 +1,4 @@
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
 use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
@@ -18,7 +19,10 @@ pub struct Cli {
 /// The groups `reel --help` lists the commands in, in this order. A new command goes into one of
 /// them; a test fails for a command left out.
 pub const GROUPS: [(&str, &[&str]); 2] = [
-    ("Daily", &["run", "status", "review", "show", "undo"]),
+    (
+        "Daily",
+        &["run", "status", "browser", "review", "show", "undo"],
+    ),
     ("Single steps", &["check", "chapters", "repair"]),
 ];
 
@@ -105,6 +109,8 @@ pub enum Command {
     Repair(Repair),
     /// How the collection stands: healthy, damaged, due, waiting. Reads no film.
     Status(Status),
+    /// The same as a page in the browser, with every film and the past runs. Changes nothing.
+    Browser(Browser),
     /// The waiting repaired and chapter copies, one by one: yes puts the copy in the film's place.
     Review(Review),
     /// Everything about one film: its state, what reel changed, every complaint with track and time.
@@ -311,6 +317,25 @@ pub struct Status {
     /// Print the summary as one JSON object, for scripts; every damaged film is in it.
     #[arg(long)]
     pub json: bool,
+    #[command(flatten)]
+    pub talk: Talk,
+}
+
+#[derive(Args)]
+pub struct Browser {
+    /// The collection, or a folder in it. Without it, the collection around the current folder,
+    /// found by its `.reel/`.
+    #[arg(value_parser = directory)]
+    pub path: Option<PathBuf>,
+    /// Port to serve the page on. If it is in use, reel offers the next free one; `0` takes any.
+    #[arg(long, default_value_t = crate::browser::PORT)]
+    pub port: u16,
+    /// Address to serve the page on. `0.0.0.0` lets in every machine in the network, without a
+    /// password: each can read the names of the films and their findings.
+    #[arg(long, value_name = "ADDRESS", default_value = "127.0.0.1")]
+    pub host: IpAddr,
+    #[command(flatten)]
+    pub extensions: Extensions,
     #[command(flatten)]
     pub talk: Talk,
 }

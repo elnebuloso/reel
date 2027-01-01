@@ -5,6 +5,7 @@ use std::fmt::Display;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use chrono::{DateTime, Local, TimeZone, Utc};
@@ -43,7 +44,6 @@ const HEALTHY: State = (Mark::Healthy, "healthy");
 
 /// One film as the collection's standing holds it.
 #[derive(Debug)]
-#[allow(dead_code)] // read by `reel browser`
 pub struct Film {
     pub path: PathBuf,
     pub state: State,
@@ -348,8 +348,15 @@ pub struct Standing {
     tally: Tally,
     summary: Summary,
     originals: Originals,
-    #[allow(dead_code)] // read by `reel browser`
     pub films: Vec<Film>,
+}
+
+/// How far a look at a collection has come. Finding the films is quick next to reading their
+/// sidecars, so the total is known from early on; it is 0 until then.
+#[derive(Default)]
+pub struct Progress {
+    pub total: AtomicUsize,
+    pub read: AtomicUsize,
 }
 
 /// The path typed, or else the root of the collection around the current folder.
@@ -369,16 +376,20 @@ pub fn standing(
     extensions: &cli::Extensions,
     config: &Config,
     now: DateTime<Utc>,
+    progress: &Progress,
 ) -> Standing {
     let wanted = config.wanted(extensions);
     let mut tally = Tally::default();
+    let videos = find_videos(path, &wanted);
+    progress.total.store(videos.len(), Ordering::Relaxed);
     // Reading the sidecars is most of the time and each stands alone: one per core.
-    let looked: Vec<_> = find_videos(path, &wanted)
+    let looked: Vec<_> = videos
         .into_par_iter()
         .map(|video| {
             let waiting = |folder| copies::copy_path(&video, folder).is_file();
             let copies = (waiting(chapters::FOLDER), waiting(repair::FOLDER));
             let looked = sidecar::look_at(&video);
+            progress.read.fetch_add(1, Ordering::Relaxed);
             (video, looked, copies)
         })
         .collect();
@@ -499,7 +510,7 @@ pub fn run(args: &cli::Status, output: &Output) -> Exit {
         Err(why) => return stop(output, &why),
     };
     let now = Utc::now();
-    let standing = standing(&path, &args.extensions, &config, now);
+    let standing = standing(&path, &args.extensions, &config, now, &Progress::default());
     let Standing {
         tally,
         summary,
@@ -752,7 +763,10 @@ mod tests {
         put("d.mp4", "");
 
         let extensions = cli::Extensions { wanted: None };
-        let standing = standing(&folder, &extensions, &Config::default(), now());
+        let progress = Progress::default();
+        let standing = standing(&folder, &extensions, &Config::default(), now(), &progress);
+        let told = [&progress.read, &progress.total].map(|count| count.load(Ordering::Relaxed));
+        assert_eq!(told, [4, 4]);
 
         let films: Vec<_> = standing
             .films
